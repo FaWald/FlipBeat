@@ -17,6 +17,9 @@ _Avoid_: Song (when referring to a specific recording)
 **Music Source**:
 One way to play a **Track**, such as a particular listing on a streaming service or a local audio file. A **Track** can have several sources.
 
+**Excerpt**:
+A section of a **Track** selected for a **Card**, defined by a starting position and a duration.
+
 **Release Year**:
 The year a **Track** was first released, as given on the answer side of a **Card**. A later remaster retains the original recording's year.
 

@@ -27,3 +27,9 @@ These decisions clarify the [technical specification v0.1](FlipBeat_Technische_S
 6. After a stop or the end of playback, keep the camera off until someone taps **Next card**. The same card may be scanned again.
 
 Only the printed answer side reveals the solution. Keep titles, artists, years, cover art and revealing links out of the game view, including error messages and the screen after playback. External apps and system screens may still reveal details.
+
+## Playback preferences
+
+- Play the whole track from the beginning by default. Creators can optionally select an excerpt in Studio. Honoring the start position and duration requires a source that supports those controls.
+- If the preferred source is known to be unavailable, automatically try the next approved source for the same recording. An unknown playback status is insufficient evidence to start another source.
+- The group may confirm opening an external music app. That app can reveal the answer. Opening a link alone does not establish that playback has started.
