@@ -76,7 +76,7 @@ class _PlayerState extends State<Player> with WidgetsBindingObserver {
       Step.welcome => (
         de ? 'Spielen mit Spotify' : 'Play with Spotify',
         de
-            ? 'Mit „Spiel starten“ erlaubst du FlipBeat, in diesem Spiel Spotify-Links zu öffnen. Die Kamera liest nur die QR-Codes.'
+            ? 'Mit dem Start erlaubst du Spotify-Links für dieses Spiel. Die Kamera scannt die Karten.'
             : 'Start game to allow FlipBeat to open Spotify links for this game. The camera only scans QR codes.',
         Icons.graphic_eq_rounded,
       ),
@@ -188,8 +188,8 @@ class _PlayerState extends State<Player> with WidgetsBindingObserver {
                     Transform.rotate(
                       angle: -0.12,
                       child: Container(
-                        width: 116,
-                        height: 116,
+                        width: 96,
+                        height: 96,
                         decoration: BoxDecoration(
                           color: _mint,
                           borderRadius: BorderRadius.circular(28),

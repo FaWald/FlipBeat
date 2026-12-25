@@ -91,8 +91,9 @@ class Game extends ChangeNotifier {
   }
 
   void nextCard() {
-    if (step != Step.sent && step != Step.rejected && step != Step.failed)
+    if (step != Step.sent && step != Step.rejected && step != Step.failed) {
       return;
+    }
     _turn++;
     _show(Step.scanning);
   }

@@ -38,8 +38,9 @@ class _CardCameraState extends State<CardCamera> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!controller.value.hasCameraPermission || controller.value.isStarting)
+    if (!controller.value.hasCameraPermission || controller.value.isStarting) {
       return;
+    }
     if (state == AppLifecycleState.resumed) {
       unawaited(controller.start());
     } else if (state == AppLifecycleState.inactive) {
@@ -58,8 +59,9 @@ class _CardCameraState extends State<CardCamera> with WidgetsBindingObserver {
   Widget build(BuildContext context) => MobileScanner(
     controller: controller,
     onDetect: (capture) {
-      if (mounted)
+      if (mounted) {
         widget.onFrame([for (final code in capture.barcodes) code.rawValue]);
+      }
     },
     errorBuilder: (context, _) => Center(
       child: Text(

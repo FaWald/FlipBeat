@@ -26,6 +26,7 @@ class Phone {
 }
 
 Future<void> tap(WidgetTester tester, String label) async {
+  await tester.ensureVisible(find.text(label));
   await tester.tap(find.text(label));
   await tester.pump();
 }
