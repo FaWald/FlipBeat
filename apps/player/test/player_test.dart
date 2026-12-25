@@ -1,0 +1,267 @@
+import 'dart:async';
+
+import 'package:flipbeat_player/player.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+const track = 'https://open.spotify.com/track/0123456789abcdEFGHIJKL';
+const other = 'https://open.spotify.com/track/zzzzzzzzzzzzzzzzzzzzzz';
+
+class Phone {
+  final requests = <Uri>[];
+  Future<bool> Function() dispatch = () async => true;
+  late ValueChanged<List<String?>> frame;
+
+  Widget app() => Player(
+    scanner: (onFrame) {
+      frame = onFrame;
+      return const Text('Camera preview');
+    },
+    handoff: (destination) async {
+      requests.add(destination);
+      return dispatch();
+    },
+    keepAwake: (enabled) async {},
+  );
+}
+
+Future<void> tap(WidgetTester tester, String label) async {
+  await tester.tap(find.text(label));
+  await tester.pump();
+}
+
+Future<void> roundTrip(WidgetTester tester) async {
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+  await tester.pump(const Duration(seconds: 10));
+  tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  await tester.pump();
+}
+
+void main() {
+  testWidgets(
+    'German host sees the warning and a visible two-second countdown',
+    (tester) async {
+      tester.platformDispatcher.localesTestValue = const [Locale('de', 'DE')];
+      addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+      await tester.binding.setSurfaceSize(const Size(360, 720));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final phone = Phone();
+      await tester.pumpWidget(phone.app());
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Sperrbildschirm'), findsOneWidget);
+      await tap(tester, 'Spiel starten');
+      phone.frame([track]);
+      await tester.pump();
+      expect(find.text('Karte bereit'), findsOneWidget);
+      await tap(tester, 'Countdown starten');
+      expect(find.text('2'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('1'), findsOneWidget);
+      await tap(tester, 'Abbrechen');
+      await tap(tester, 'Spiel beenden');
+      expect(find.text('Spiel starten'), findsOneWidget);
+      expect(phone.requests, isEmpty);
+    },
+  );
+
+  testWidgets('a background interruption cancels a pending countdown', (
+    tester,
+  ) async {
+    final phone = Phone();
+    await tester.pumpWidget(phone.app());
+    await tap(tester, 'Start game');
+    phone.frame([track]);
+    await tester.pump();
+    await tap(tester, 'Start countdown');
+    await roundTrip(tester);
+    expect(phone.requests, isEmpty);
+    expect(find.text('Card ready'), findsOneWidget);
+  });
+
+  testWidgets('a failed or uncertain handoff cannot retry or leak the link', (
+    tester,
+  ) async {
+    final phone = Phone();
+    await tester.pumpWidget(phone.app());
+    await tap(tester, 'Start game');
+    final lateResponse = Completer<bool>();
+    for (final outcome in <Future<bool> Function()>[
+      () async => false,
+      () async => throw Exception('secret: $track'),
+      () => lateResponse.future,
+    ]) {
+      phone.dispatch = outcome;
+      final before = phone.requests.length;
+      phone.frame([track]);
+      await tester.pump();
+      await tap(tester, 'Start countdown');
+      await tester.pump(const Duration(seconds: 2));
+      await roundTrip(tester);
+      expect(find.text('Could not confirm handoff'), findsOneWidget);
+      expect(
+        find.textContaining(RegExp('secret|0123456789|https:')),
+        findsNothing,
+      );
+      expect(find.text('Camera preview'), findsNothing);
+      expect(phone.requests, List.filled(before + 1, Uri.parse(track)));
+      await tap(tester, 'Next card');
+    }
+    lateResponse.complete(true);
+    await tester.pump();
+    expect(find.text('Camera preview'), findsOneWidget);
+  });
+
+  testWidgets(
+    'return waits for Next card before the same card can be scanned again',
+    (tester) async {
+      final phone = Phone();
+      await tester.pumpWidget(phone.app());
+      await tap(tester, 'Start game');
+      final oldCamera = phone.frame;
+      oldCamera([track]);
+      await tester.pump();
+      await tap(tester, 'Start countdown');
+      await tester.pump(const Duration(seconds: 2));
+      await roundTrip(tester);
+      oldCamera([other]);
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.text('Link sent'), findsOneWidget);
+      expect(find.text('Camera preview'), findsNothing);
+      expect(phone.requests, [Uri.parse(track)]);
+      await tap(tester, 'Next card');
+      expect(find.text('Camera preview'), findsOneWidget);
+      oldCamera([other]);
+      phone.frame([track]);
+      await tester.pump();
+      await tap(tester, 'Start countdown');
+      await tester.pump(const Duration(seconds: 2));
+      expect(phone.requests, [Uri.parse(track), Uri.parse(track)]);
+    },
+  );
+
+  testWidgets(
+    'ending during countdown discards approval, scan and pending work',
+    (tester) async {
+      final phone = Phone();
+      await tester.pumpWidget(phone.app());
+      await tap(tester, 'Start game');
+      final oldCamera = phone.frame;
+      oldCamera([track]);
+      await tester.pump();
+      await tap(tester, 'Start countdown');
+      await tester.pump(const Duration(seconds: 1));
+      await tap(tester, 'End game');
+      await tester.pump(const Duration(seconds: 4));
+      expect(phone.requests, isEmpty);
+      expect(find.text('Camera preview'), findsNothing);
+      expect(find.text('Start countdown'), findsNothing);
+      await tap(tester, 'Start game');
+      oldCamera([track]);
+      await tester.pump();
+      expect(find.text('Camera preview'), findsOneWidget);
+      phone.frame([other]);
+      await tester.pump();
+      await tap(tester, 'Start countdown');
+      await tester.pump(const Duration(seconds: 2));
+      expect(phone.requests, [Uri.parse(other)]);
+    },
+  );
+
+  testWidgets(
+    'rejects unsafe or ambiguous scans, then opens a clean share link',
+    (tester) async {
+      final phone = Phone();
+      await tester.pumpWidget(phone.app());
+      await tap(tester, 'Start game');
+      for (final codes in <List<String?>>[
+        [track, other],
+        [null],
+        [''],
+        ['http://open.spotify.com/track/0123456789abcdEFGHIJKL'],
+        ['https://spotify.link/secret'],
+        ['https://example.net/track/0123456789abcdEFGHIJKL'],
+        [track.replaceFirst('.com', '.com.secret.net')],
+        [track.replaceFirst('.com', '.com@secret.net')],
+        [track.replaceFirst('open', 'secret@open')],
+        [track.replaceFirst('open', '%6fpen')],
+        [track.replaceFirst('.com', '.com:8080')],
+        [track.replaceFirst('track', 'playlist')],
+        [track.replaceFirst('track', 'album')],
+        [track.replaceFirst('track', 'episode')],
+        [track.replaceFirst('track', 'secret/../track')],
+        ['https://open.spotify.com/track/short'],
+        ['$track!'],
+        ['$track\n'],
+        ['$track\n$other'],
+        ['$track?si=one&si=two'],
+        ['$track?track=secret'],
+        ['$track#secret'],
+      ]) {
+        phone.frame(codes);
+        await tester.pump(const Duration(seconds: 3));
+        expect(find.text('Unsupported card'), findsOneWidget, reason: '$codes');
+        expect(
+          find.textContaining(RegExp('secret|0123456789|https:')),
+          findsNothing,
+        );
+        expect(phone.requests, isEmpty);
+        await tap(tester, 'Next card');
+      }
+      phone.frame([
+        'https://open.spotify.com/intl-de/track/0123456789abcdEFGHIJKL?si=abc-123_xyz',
+      ]);
+      await tester.pump();
+      await tap(tester, 'Start countdown');
+      await tester.pump(const Duration(seconds: 2));
+      expect(phone.requests, [Uri.parse(track)]);
+    },
+  );
+
+  testWidgets('cancel keeps the card but restarts the full delay', (
+    tester,
+  ) async {
+    final phone = Phone();
+    await tester.pumpWidget(phone.app());
+    await tap(tester, 'Start game');
+    phone.frame([track]);
+    await tester.pump();
+    await tap(tester, 'Start countdown');
+    await tester.pump(const Duration(milliseconds: 1999));
+    await tap(tester, 'Cancel');
+    expect(find.text('Card ready'), findsOneWidget);
+    expect(find.text('Camera preview'), findsNothing);
+    await tap(tester, 'Start countdown');
+    await tester.pump(const Duration(milliseconds: 1999));
+    expect(phone.requests, isEmpty);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(phone.requests, [Uri.parse(track)]);
+  });
+
+  testWidgets('approval, one scan, manual start and exactly one handoff', (
+    tester,
+  ) async {
+    final phone = Phone();
+    await tester.pumpWidget(phone.app());
+    expect(find.textContaining('lock screen'), findsOneWidget);
+    expect(find.textContaining('Spotify'), findsWidgets);
+    expect(find.text('Camera preview'), findsNothing);
+    await tap(tester, 'Start game');
+    expect(find.text('Camera preview'), findsOneWidget);
+    phone.frame([track]);
+    phone.frame([other]);
+    await tester.pump();
+    expect(find.text('Camera preview'), findsNothing);
+    expect(find.text('Card ready'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    expect(phone.requests, isEmpty);
+    await tester.tap(find.text('Start countdown'));
+    await tap(tester, 'Start countdown');
+    expect(find.text('Cancel'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1999));
+    expect(phone.requests, isEmpty);
+    await tester.pump(const Duration(milliseconds: 1));
+    expect(phone.requests, [Uri.parse(track)]);
+    expect(find.text('Next card'), findsOneWidget);
+    expect(find.textContaining('0123456789'), findsNothing);
+  });
+}

@@ -1,0 +1,295 @@
+import 'package:material_ui/material_ui.dart' hide Step;
+
+import 'game.dart';
+
+typedef Scanner = Widget Function(ValueChanged<List<String?>> onFrame);
+const _mint = Color(0xff83f5c2);
+const _ink = Color(0xff101020);
+
+class Player extends StatefulWidget {
+  const Player({
+    super.key,
+    required this.scanner,
+    required this.handoff,
+    required this.keepAwake,
+  });
+
+  final Scanner scanner;
+  final Handoff handoff;
+  final KeepAwake keepAwake;
+
+  @override
+  State<Player> createState() => _PlayerState();
+}
+
+class _PlayerState extends State<Player> with WidgetsBindingObserver {
+  late final game = Game(widget.handoff, widget.keepAwake);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) game.cancel();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    game.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    title: 'FlipBeat Player',
+    debugShowCheckedModeBanner: false,
+    supportedLocales: const [Locale('en'), Locale('de')],
+    localizationsDelegates: GlobalMaterialLocalizations.delegates,
+    theme: ThemeData(
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: _mint,
+        brightness: Brightness.dark,
+        surface: _ink,
+        primary: _mint,
+        onPrimary: _ink,
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size.fromHeight(58),
+          textStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
+        ),
+      ),
+    ),
+    home: ListenableBuilder(
+      listenable: game,
+      builder: (context, _) => screen(context),
+    ),
+  );
+
+  Widget screen(BuildContext context) {
+    final de = Localizations.localeOf(context).languageCode == 'de';
+    final (title, hint, icon) = switch (game.step) {
+      Step.welcome => (
+        de ? 'Spielen mit Spotify' : 'Play with Spotify',
+        de
+            ? 'Mit „Spiel starten“ erlaubst du FlipBeat, in diesem Spiel Spotify-Links zu öffnen. Die Kamera liest nur die QR-Codes.'
+            : 'Start game to allow FlipBeat to open Spotify links for this game. The camera only scans QR codes.',
+        Icons.graphic_eq_rounded,
+      ),
+      Step.scanning => (
+        de ? 'Karte scannen' : 'Scan a card',
+        de
+            ? 'Halte genau einen QR-Code in den Rahmen.'
+            : 'Fit one QR code inside the frame.',
+        Icons.qr_code_scanner,
+      ),
+      Step.ready => (
+        de ? 'Karte bereit' : 'Card ready',
+        de
+            ? 'Nach dem Start hast du zwei Sekunden, um das Display zu verdecken.'
+            : 'Once you start, you have two seconds to hide the screen.',
+        Icons.check_rounded,
+      ),
+      Step.countdown => (
+        de ? 'Gleich geht’s los' : 'Get ready',
+        de
+            ? 'Abbrechen behält die Karte.'
+            : 'Cancel to keep the card for another try.',
+        Icons.timer,
+      ),
+      Step.opening => (
+        de ? 'Link wird geöffnet' : 'Opening link',
+        'Spotify',
+        Icons.open_in_new,
+      ),
+      Step.sent => (
+        de ? 'Link gesendet' : 'Link sent',
+        de
+            ? 'Startet und stoppt die Musik in der App oder im Browser. Kommt dann hierher zurück.'
+            : 'Use the app or browser to play and stop the music, then return here.',
+        Icons.open_in_new_rounded,
+      ),
+      Step.failed => (
+        de ? 'Übergabe unbestätigt' : 'Could not confirm handoff',
+        de
+            ? 'Prüfe die App oder den Browser. Kein automatischer Neuversuch.'
+            : 'Check the app or browser. FlipBeat won’t retry.',
+        Icons.info_outline,
+      ),
+      Step.rejected => (
+        de ? 'Ungeeignete Karte' : 'Unsupported card',
+        de
+            ? 'Nutze einen QR-Code für einen einzelnen Spotify-Titel.'
+            : 'Use one QR code for a single Spotify track.',
+        Icons.layers_clear_outlined,
+      ),
+    };
+    final action = switch (game.step) {
+      Step.welcome => (
+        de ? 'Spiel starten' : 'Start game',
+        game.approveSpotify,
+      ),
+      Step.ready => (
+        de ? 'Countdown starten' : 'Start countdown',
+        game.startCountdown,
+      ),
+      Step.countdown => (de ? 'Abbrechen' : 'Cancel', game.cancel),
+      Step.rejected ||
+      Step.failed ||
+      Step.sent => (de ? 'Nächste Karte' : 'Next card', game.nextCard),
+      _ => null,
+    };
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text(
+          'FlipBeat',
+          style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: -1),
+        ),
+        leading: const Icon(Icons.graphic_eq_rounded, color: _mint, size: 32),
+        titleSpacing: 0,
+        actions: [
+          if (game.step != Step.welcome)
+            TextButton(
+              onPressed: game.end,
+              child: Text(de ? 'Spiel beenden' : 'End game'),
+            ),
+        ],
+      ),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            key: ValueKey(game.step),
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 390),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (game.step == Step.scanning)
+                    Container(
+                      height: 260,
+                      width: 260,
+                      decoration: BoxDecoration(
+                        border: Border.all(color: _mint, width: 3),
+                        borderRadius: BorderRadius.circular(26),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(23),
+                        child: widget.scanner(game.scan),
+                      ),
+                    )
+                  else if (game.step == Step.countdown)
+                    const _Countdown()
+                  else
+                    Transform.rotate(
+                      angle: -0.12,
+                      child: Container(
+                        width: 116,
+                        height: 116,
+                        decoration: BoxDecoration(
+                          color: _mint,
+                          borderRadius: BorderRadius.circular(28),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color(0xff9f81ff),
+                              offset: Offset(10, 9),
+                            ),
+                          ],
+                        ),
+                        child: Icon(icon, size: 70, color: _ink),
+                      ),
+                    ),
+                  const SizedBox(height: 36),
+                  Semantics(
+                    liveRegion: true,
+                    header: true,
+                    child: Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: 32,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -1,
+                        height: 1.1,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Text(
+                    hint,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Color(0xffcdcada),
+                      fontSize: 17,
+                      height: 1.4,
+                    ),
+                  ),
+                  if (game.step == Step.welcome)
+                    Container(
+                      margin: const EdgeInsets.only(top: 18),
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: const Color(0xff28253e),
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.visibility_off_outlined,
+                            color: Color(0xffd5bdff),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Text(
+                              de
+                                  ? 'App, Browser und Sperrbildschirm können die Lösung verraten.'
+                                  : 'The app, browser or lock screen may reveal the answer.',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (action != null) ...[
+                    const SizedBox(height: 26),
+                    FilledButton(onPressed: action.$2, child: Text(action.$1)),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Countdown extends StatelessWidget {
+  const _Countdown();
+
+  @override
+  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
+    tween: Tween(begin: 1, end: 0),
+    duration: Game.delay,
+    builder: (context, value, _) => Stack(
+      alignment: Alignment.center,
+      children: [
+        SizedBox.square(
+          dimension: 155,
+          child: CircularProgressIndicator(
+            value: value,
+            strokeWidth: 9,
+            backgroundColor: const Color(0xff302a49),
+          ),
+        ),
+        Text(
+          '${(value * Game.delay.inSeconds).ceil()}',
+          style: const TextStyle(fontSize: 76, fontWeight: FontWeight.w900),
+        ),
+      ],
+    ),
+  );
+}

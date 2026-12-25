@@ -1,0 +1,73 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
+
+import 'player.dart';
+
+void main() => runApp(
+  Player(
+    scanner: (onFrame) => CardCamera(onFrame),
+    handoff: (destination) =>
+        launchUrl(destination, mode: LaunchMode.externalApplication),
+    keepAwake: (enabled) => WakelockPlus.toggle(enable: enabled),
+  ),
+);
+
+class CardCamera extends StatefulWidget {
+  const CardCamera(this.onFrame, {super.key});
+  final ValueChanged<List<String?>> onFrame;
+
+  @override
+  State<CardCamera> createState() => _CardCameraState();
+}
+
+class _CardCameraState extends State<CardCamera> with WidgetsBindingObserver {
+  final controller = MobileScannerController(
+    formats: const [BarcodeFormat.qrCode],
+    returnImage: false,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!controller.value.hasCameraPermission || controller.value.isStarting)
+      return;
+    if (state == AppLifecycleState.resumed) {
+      unawaited(controller.start());
+    } else if (state == AppLifecycleState.inactive) {
+      unawaited(controller.stop());
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    unawaited(controller.dispose());
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MobileScanner(
+    controller: controller,
+    onDetect: (capture) {
+      if (mounted)
+        widget.onFrame([for (final code in capture.barcodes) code.rawValue]);
+    },
+    errorBuilder: (context, _) => Center(
+      child: Text(
+        Localizations.localeOf(context).languageCode == 'de'
+            ? 'Kamera nicht verfügbar. Prüfe den Kamerazugriff in den Android-Einstellungen.'
+            : 'Camera unavailable. Check camera access in Android settings.',
+        textAlign: TextAlign.center,
+      ),
+    ),
+  );
+}
