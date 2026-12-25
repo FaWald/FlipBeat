@@ -64,6 +64,8 @@ For v1.0, creators must be able to paste a **Spotify playlist link** into Studio
 
 **Release dependency:** Verify access without user sign-in and permission to use, retain, print and redistribute the data before enabling any service import. A public link or a CSV conversion does not grant these rights. The [Spotify Developer Policy, section III](https://developer.spotify.com/policy) restricts games, and the [Spotify Developer Terms, section IV](https://developer.spotify.com/terms) restrict storage and compilation of content. [Apple's Developer Program License Agreement, section 3.3.6 D](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/) limits MusicKit data use. Studio acceptance and v1.0 remain blocked until a permitted Spotify playlist link works end to end without user sign-in. A CSV-only workflow cannot satisfy this requirement.
 
+See the [playlist import clearance review](playlist-import-clearance.md) for the provider decisions and evidence required to enable import.
+
 ## Architecture
 
 - Evaluate Flutter and Dart for the cross-platform Player in the Android proof of concept. Verify iOS before v1.0. Build Studio with React, TypeScript and Vite. Keep the two apps independently buildable in this repository, with shared format definitions and test cases.
@@ -76,7 +78,7 @@ For v1.0, creators must be able to paste a **Spotify playlist link** into Studio
 - Use the camera only for scanning and motion sensors only while monitoring the flip and its countdown. Keep no camera images or scan history. Do not track users.
 - The project owner reports having checked ordinary song links for the intended app handoff. This decision covers ordinary links only. It makes no claim of provider endorsement or permission to import playlists or integrate playback APIs.
 - Use original or expressly authorized sample material and no bundled audio. Use synthetic data for automated tests and permitted links for device tests. Creators are responsible for rights to their own assets.
-- Decide the software license separately before distribution. The free product offering does not determine the source code license.
+- The owner chose [MIT](../LICENSE) for FlipBeat's own code independently of the free product offering. See the [release rights checklist](release-rights.md) for scope and outstanding decisions.
 
 ## Milestones and acceptance
 
