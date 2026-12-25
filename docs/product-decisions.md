@@ -54,7 +54,7 @@ Only the printed answer side reveals the solution. Keep titles, artists, years, 
 
 ### Playlist to edition
 
-The priority is to paste a **Spotify playlist link** into Studio without signing in. Apple Music is the next desired source. Support the creator's own and other people's publicly accessible playlists where permitted. Exclude private lists requiring user authorization. Player continues to reject playlist links.
+For v1.0, creators must be able to paste a **Spotify playlist link** into Studio without signing in. Apple Music is the next desired source and is optional for v1.0. Support the creator's own and other people's publicly accessible playlists where permitted. Exclude private lists requiring user authorization. Player continues to reject playlist links.
 
 1. **Collect the rows.** For a supported and authorized source, read the playlist in its original order. Alternatively, accept a creator-provided CSV with data the creator may use. Both paths lead to the same editable preview.
 2. **Preview the cards.** Prepare one card per music track with title, artist, release year and song link. Set the source service as the initial target service. No cross-service matching is required.
@@ -62,7 +62,7 @@ The priority is to paste a **Spotify playlist link** into Studio without signing
 4. **Save the edition.** The proposed CSV intermediate is optional: allow saving the reviewed table as CSV or continuing directly to an editable `.flipbeat` snapshot, including drafts. Later playlist changes leave this edition untouched.
 5. **Print.** Apply the same draft, target-service coverage, layout and QR checks as for manually created cards.
 
-**Open dependency:** Verify access without user sign-in and permission to use, retain, print and redistribute the data before enabling any service import. A public link or a CSV conversion does not grant these rights. The [Spotify Developer Policy, section III](https://developer.spotify.com/policy) restricts games, and the [Spotify Developer Terms, section IV](https://developer.spotify.com/terms) restrict storage and compilation of content. [Apple's Developer Program License Agreement, section 3.3.6 D](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/) limits MusicKit data use. Direct playlist import is a product goal with unresolved feasibility. Whether it blocks v1.0 remains open.
+**Release dependency:** Verify access without user sign-in and permission to use, retain, print and redistribute the data before enabling any service import. A public link or a CSV conversion does not grant these rights. The [Spotify Developer Policy, section III](https://developer.spotify.com/policy) restricts games, and the [Spotify Developer Terms, section IV](https://developer.spotify.com/terms) restrict storage and compilation of content. [Apple's Developer Program License Agreement, section 3.3.6 D](https://developer.apple.com/support/terms/apple-developer-program-license-agreement/) limits MusicKit data use. Studio acceptance and v1.0 remain blocked until a permitted Spotify playlist link works end to end without user sign-in. A CSV-only workflow cannot satisfy this requirement.
 
 ## Architecture
 
@@ -82,7 +82,7 @@ The priority is to paste a **Spotify playlist link** into Studio without signing
 
 1. **Android Player proof of concept.** Use a real Android phone, a Spotify song link, an Apple Music song link and a test card containing both references. Use temporary test cards while the final QR encoding remains open. Test scanning, flipping, countdown, handoff and returning for the next card. Studio and direct playback control are out of scope.
 2. **QR format.** Finalize the versioned representation and common test cases before publishing printable cards.
-3. **Studio.** Build the shared table preview and edition workflow through print export. Assess the Spotify playlist import first among service imports.
+3. **Studio.** Build the shared table preview and edition workflow through print export. Verify direct Spotify playlist import through review, editable edition export and print. Also exercise the full workflow with a 300-card edition.
 4. **Player and release.** Complete Player, test the full workflow with a 300-card edition and verify both services on real Android and iPhone hardware. The iPhone check is mandatory for v1.0, outside the Android proof of concept.
 
 For each service on the Android test phone, require ten consecutive valid scans with exactly one handoff to the correct track per scan and flip. Check the destination on the device; a successful URL dispatch alone is insufficient. Verify no automatic handoff when face up, when lifted during countdown, or when scanning an invalid link or a card without the selected service. Confirm the next valid flip after cancellation starts a fresh countdown and cannot trigger a duplicate handoff.
