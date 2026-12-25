@@ -1,0 +1,136 @@
+FLIPBEAT | TECHNISCHE SPEZIFIKATION v0.1
+25.12.2026
+
+1. PROJEKTÜBERSICHT
+FlipBeat ist ein plattformübergreifendes Musik-Kartenspiel mit individuell erstellbaren Karteneditionen. FlipBeat Studio ist ein webbasierter Kartengenerator; FlipBeat Player ist eine mobile App für Android und iOS. Musikquellen sind modular erweiterbar, Kartenabmessungen frei konfigurierbar. Druckausgabe: PDF. Architektur: modular, Local-first. Versionsverwaltung: GitHub-Monorepository. Projektsprache Englisch, Benutzeroberfläche Deutsch und Englisch. Lizenz offen.
+
+2. SYSTEMARCHITEKTUR
+Studio verwaltet Editionen, Kartendesigns, QR-Codes und Druck-PDFs. Player übernimmt QR-Scanner, Bewegungserkennung und Musikwiedergabe. Core definiert gemeinsame JSON-Schemas, QR-Protokoll und Provider-Schnittstellen mit separaten Implementierungen für TypeScript und Dart. Kein verpflichtender Backendserver für Grundfunktionen; optional für Synchronisierung, Konten, Editionsaustausch oder geheime API-Schlüssel.
+
+3. TECHNOLOGY STACK
+Studio: TypeScript, React, Vite, Tailwind CSS, shadcn/ui, Fabric.js, pdf-lib, qrcode, IndexedDB/Dexie.js, Zod, i18next, Vitest, Playwright. Deployment: statisches Hosting oder Docker/Nginx.
+Player: Flutter/Dart, mobile_scanner, sensors_plus, Riverpod, just_audio, audio_service, flutter_secure_storage, Drift/SQLite, url_launcher, Platform Channels, Kotlin (Android), Swift (iOS).
+
+4. FLIPBEAT STUDIO
+4.1 Editionen: erstellen, bearbeiten, duplizieren, löschen, importieren und exportieren. Eigene Druckeinstellungen und Vorlagen je Edition.
+4.2 Musikverwaltung: UUID, Titel, Interpret, Erscheinungsjahr und Musikquellen sind Pflichtfelder. Optional: Erscheinungsdatum, Album, Genre, ISRC, Wiedergabestart, Wiedergabedauer, Cover und Tags. Import manuell, CSV, JSON oder unterstützte Musikdienst-API. Erscheinungsjahr manuell korrigierbar, insbesondere bei Remastern.
+4.3 WYSIWYG-Kartendesigner: frei positionierbare Texte und Bilder, dynamische Variablen {{artist}}, {{year}}, {{title}}, eigene Schriftarten, Hintergrundbilder, Farbverläufe, Ebenen, abgerundete Ecken, separate Vorder- und Rückseiten, Vorlagenimport und -export sowie QR-Lesbarkeitsprüfung. QR-Seite ohne Lösung; Rückseite mit Interpret, Jahr und Titel. Beispiel: 65 x 65 mm, frei änderbar.
+4.4 PDF-Engine: A4, A3, Letter oder benutzerdefiniertes Papierformat; frei konfigurierbare Kartenbreite, Kartenhöhe, Abstände und Ränder; 0–5 mm Beschnitt; optionale Schnittmarken; Duplexdruck an langer oder kurzer Kante; Einzelseiten oder Gesamt-PDF; Vektor-QR-Codes; Rasterbilder möglichst 300 DPI. Rückseitenpositionen entsprechend der Duplexbindung spiegeln.
+Layoutformel: Spalten = floor((Papierbreite - 2*Rand + Abstand)/(Kartenbreite + 2*Beschnitt + Abstand)); Zeilen analog. Karten pro Blatt = Spalten * Zeilen. Duplexblätter = ceil(Kartenanzahl / Karten pro Blatt). PDF-Seiten = 2 * Duplexblätter. Bei 0 Karten pro Blatt Export verweigern. Keine automatische Kartendrehung in dieser Grundformel.
+
+5. FLIPBEAT PLAYER
+APP-001 MUSS: QR-Code per Kamera erfassen.
+APP-002 MUSS: QR-Code validieren.
+APP-003 MUSS: Musikquelle erkennen.
+APP-004 MUSS: Handybewegung erkennen.
+APP-005 MUSS: Wartezeit 1–3 Sekunden konfigurierbar.
+APP-006 MUSS: Automatische Musikwiedergabe anfordern.
+APP-007 MUSS: Musikinformationen innerhalb der App verbergen.
+APP-008 MUSS: Wiedergabe stoppen.
+APP-009 MUSS: Nächste Karte scannen.
+APP-010 MUSS: Bevorzugten Musikdienst festlegen.
+APP-011 SOLL: Alternative Musikquelle verwenden.
+APP-012 SOLL: Wiedergabedauer begrenzen.
+APP-013 SOLL: Manuelle Wiedergabe ohne Umdrehen.
+APP-014 SOLL: Haptisches Feedback.
+APP-015 KANN: Offline-Musikwiedergabe.
+APP-016 KANN: Verschiedene Spielmodi.
+
+5.2 Zustandsmaschine
+IDLE -> SCANNING -> ARMED -> COUNTDOWN -> STARTING -> PLAYING -> IDLE.
+Beim Anheben während COUNTDOWN zurück zu ARMED. Bei Wiedergabefehler ERROR; erneuter Versuch, alternative Quelle oder Karte überspringen. Doppelte Auslösung verhindern.
+5.3 Bewegungserkennung: Gravitationsvektor bzw. Beschleunigungssensor, 20 Hz Abtastrate, maximal 25 Grad Abweichung von horizontal, 300 ms Mindeststabilität, standardmäßig 2 Sekunden Wartezeit (1–3 Sekunden einstellbar). Countdown beim Anheben abbrechen. Haptisches Feedback optional. Plattformabhängige Sensorkoordinaten berücksichtigen. Automatische Displaysperre während Countdown verhindern.
+
+6. MODULARES MUSIKSYSTEM
+Provider-Schnittstelle (Dart):
+abstract class MusicProvider {
+  String get id;
+  String get displayName;
+  Future<bool> isAvailable();
+  Future<bool> isAuthenticated();
+  Future<void> authenticate();
+  bool supportsUri(Uri uri);
+  Future<TrackMetadata?> resolveTrack(Uri uri);
+  Future<PlaybackResult> play(TrackReference track, PlaybackOptions options);
+  Future<void> pause();
+  Future<void> resume();
+  Future<void> stop();
+  Future<PlaybackState> getPlaybackState();
+}
+Provider-Prioritäten: P0 Local Audio, HTTP Audio, Spotify (App Remote SDK/API); P1 Apple Music (MusicKit), YouTube (offizieller Player/Deep Link); P2 Deezer, Jellyfin (REST), Navidrome (Subsonic), Generic URL (externe App).
+Capabilities je Provider: autoplay, pause, resume, stop, seek, metadata, backgroundPlayback, requiresAuthentication. UI passt sich an verfügbare Fähigkeiten an. Autoplay ist bei externen Musikdiensten nicht garantiert; Abonnement, API-Zugang, Betriebssystem und Nutzungsbedingungen beachten.
+
+7. QR-PROTOKOLL
+Unterstützte Formate: Standard-URL, FlipBeat V1, lokale Editionsreferenz. Versioniertes Protokoll für langfristige Kartenkompatibilität.
+Beispiel-Payload:
+{"v":1,"id":"8f31c2","sources":{"spotify":"spotify:track:TRACK_ID","apple":"APPLE_MUSIC_ID","youtube":"VIDEO_ID"}}
+Serialisierung: flipbeat:v1:<encoded-payload> (konkrete Kodierung noch festzulegen).
+Keine Titel, Interpreten oder Jahre im QR-Code. Musikdienst-IDs können dennoch zur Identifikation genutzt werden. Provider-Auswahl: QR decodieren, bevorzugte Quelle prüfen, bei Nichtverfügbarkeit Alternativen prüfen, Wiedergabe starten oder Fehler melden.
+
+8. EDITIONS-DATEIFORMAT
+.flipbeat ist ein ZIP-Archiv:
+  manifest.json
+  tracks.json
+  templates/front.json
+  templates/back.json
+  assets/background.png
+  assets/logo.svg
+  print/settings.json
+Beispiel manifest.json:
+{"schemaVersion":1,"editionId":"550e8400-e29b-41d4-a716-446655440000","name":"80s Classics","author":"Fabian Waldhuber","description":"Music from the 1980s","language":"de","version":"1.0.0","cardCount":120,"cardSize":{"width":65,"height":65,"unit":"mm"}}
+Portabel ohne Onlinekonto oder proprietäre Datenbank. Audiodateien werden standardmäßig nicht mitverteilt.
+
+9. REPOSITORY
+FlipBeat/
+  apps/studio/src/{components,features,designer,providers,database,pdf,qr}/
+  apps/studio/tests/
+  apps/player/android/
+  apps/player/ios/
+  apps/player/lib/{core,scanner,sensors,playback,providers,settings}/
+  apps/player/test/
+  packages/core-typescript/
+  packages/core-dart/
+  schemas/{edition,track,template,qr}.schema.json
+  test-vectors/
+  editions/
+  docs/{architecture,qr-protocol,provider-interface}.md
+  .github/workflows/
+  docker-compose.yml
+  README.md
+  LICENSE
+
+10. HOSTING UND DEPLOYMENT
+GitHub Actions für Build, Tests und Releases. Studio als Web/Docker, Android als APK/AAB, iOS als TestFlight/IPA. Optionales Hosting unter flipbeat.waldhuber.com. iOS benötigt macOS/Xcode-Buildumgebung und Signierung.
+
+11. SICHERHEIT UND DATENSCHUTZ
+Keine verpflichtenden Benutzerkonten; lokale Editionsdaten; OAuth Authorization Code mit PKCE soweit unterstützt; sichere Token-Speicherung; keine API-Secrets im Frontend; QR-Protokolle und Quellen validieren; unbekannte Domains nicht automatisch öffnen; Kamera und Sensoren nur bei Bedarf aktivieren; kein standardmäßiges Tracking; ZIP-Größenlimits und Pfadvalidierung. Optionaler Backendservice für Provider mit zwingend geheimen API-Schlüsseln.
+
+12. ROADMAP
+01 Proof of Concept (1–2 Wochen): QR-Scanner, Sensoren, Spotify-Test, direkte Audiowiedergabe.
+02 Core (1 Woche): JSON-Schemas, QR-Protokoll, Editionsformat, Provider Interface.
+03 Studio MVP (2–3 Wochen): Musikverwaltung, CSV, Vorlagen, QR und PDF.
+04 Player MVP (2–3 Wochen): Android/iOS, Provider-Auswahl, Einstellungen, Fehlerbehandlung.
+05 Advanced Studio (2–4 Wochen): WYSIWYG, Designs, Duplexdruck, Editionsimport.
+06 Release v1.0 (1–2 Wochen): Integrationstests, Dokumentation, Deployment.
+Gesamtschätzung: 9–15 Wochen, abhängig von Arbeitszeit und API-Integration.
+
+13. DEFINITION OF DONE v1.0
+[ ] Studio ohne verpflichtendes Benutzerkonto
+[ ] Editionen erstellen, importieren und exportieren
+[ ] Mindestens 300 Karten pro Edition verwalten
+[ ] Frei konfigurierbare Kartenabmessungen
+[ ] Korrektes Duplex-Druck-PDF
+[ ] Zuverlässige QR-Erkennung
+[ ] Android auf realer Hardware getestet
+[ ] iOS auf realer Hardware getestet
+[ ] Konfigurierbarer Countdown nach Umdrehen
+[ ] Mindestens zwei funktionsfähige Musikprovider
+[ ] Automatischer Start bei unterstützten Providern
+[ ] Keine Musiktitel innerhalb der Spielansicht
+[ ] Sichere Behandlung fehlerhafter QR-Codes
+[ ] Automatisierte Tests und Build-Pipelines
+[ ] Installations- und Bedienungsdokumentation
+
+14. OFFENE ENTSCHEIDUNGEN UND RISIKEN
+FlipBeat ist ein Arbeitsname; Markenrechte ungeprüft. Lizenz, Kartenmaterial, iOS-Entwicklerkonto und Signierung offen. Spotify-Zugangsbedingungen, MusicKit-Berechtigungen, YouTube-Einschränkungen, Bibliotheksversionen und API-Kompatibilität noch zu prüfen. Bei kommerzieller Nutzung Musiklizenzen, Marken- und Schutzrechte prüfen. Externe Apps und Sperrbildschirm können Musikinformationen anzeigen. React, Flutter, Local-first, Monorepository und .flipbeat sind vorgeschlagene Architekturentscheidungen, keine ausdrücklich bestätigten Vorgaben.
+Erster Schritt: Player-Proof-of-Concept auf Android und iOS mit QR-Scanner, Bewegungserkennung und automatischer Musikwiedergabe, bevor Studio vollständig implementiert wird.
