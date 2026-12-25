@@ -76,7 +76,7 @@ For v1.0, creators must be able to paste a **Spotify playlist link** into Studio
 - Use the camera only for scanning and motion sensors only while monitoring the flip and its countdown. Keep no camera images or scan history. Do not track users.
 - The project owner reports having checked ordinary song links for the intended app handoff. This decision covers ordinary links only. It makes no claim of provider endorsement or permission to import playlists or integrate playback APIs.
 - Use original or expressly authorized sample material and no bundled audio. Use synthetic data for automated tests and permitted links for device tests. Creators are responsible for rights to their own assets.
-- Decide the software license separately before distribution. The free product offering does not determine the source code license.
+- The owner chose [MIT](../LICENSE) for FlipBeat's own code independently of the free product offering. See the [release rights checklist](release-rights.md) for scope and outstanding decisions.
 
 ## Milestones and acceptance
 
