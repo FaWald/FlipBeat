@@ -3,7 +3,7 @@ import { readSongLink } from './songLinks'
 
 export const csvFields = ['title', 'artist', 'releaseYear', 'songLink'] as const
 export const maxCsvBytes = 2 * 1024 * 1024
-export type CsvProblem = 'csvColumns' | 'csvKind' | 'csvMalformed'
+export type CsvProblem = 'csvColumns' | 'csvKind' | 'csvMalformed' | 'csvUnclosedQuote'
 export type CsvRow = {
   record: number
   card: Card
@@ -19,7 +19,7 @@ const ownFormat = 'flipbeatCsvVersion'
 const formula = /^(?:[\t\r\n]|\s*[=+\-@＝＋－＠])/
 
 function readRecords(text: string, separator: string) {
-  const rows: { fields: string[]; record: number; malformed: boolean }[] = []
+  const rows: { fields: string[]; record: number; quotingProblem?: CsvProblem }[] = []
   let record = 1
   let fields: string[] = []
   let cell = ''
@@ -31,10 +31,10 @@ function readRecords(text: string, separator: string) {
     state = 'plain'
   }
 
-  function finishRecord(malformed: boolean) {
+  function finishRecord(quotingProblem?: CsvProblem) {
     const hasFields = fields.length > 0 || state !== 'plain' || Boolean(cell.trim())
     finishCell()
-    if (hasFields) rows.push({ fields, record, malformed })
+    if (hasFields) rows.push({ fields, record, quotingProblem })
     if (rows.length > 10_001) throw new Error('records')
     record += 1
     fields = []
@@ -50,7 +50,7 @@ function readRecords(text: string, separator: string) {
       } else state = 'closed'
     } else if (character === '\n' || character === '\r') {
       if (character === '\r' && text[index + 1] === '\n') index += 1
-      finishRecord(state === 'broken')
+      finishRecord(state === 'broken' ? 'csvMalformed' : undefined)
     } else if (state === 'broken') {
       cell += character
     } else if (character === separator) {
@@ -63,7 +63,9 @@ function readRecords(text: string, separator: string) {
     }
   }
 
-  if (cell || fields.length || state !== 'plain') finishRecord(state === 'quoted' || state === 'broken')
+  if (cell || fields.length || state !== 'plain') {
+    finishRecord(state === 'quoted' ? 'csvUnclosedQuote' : state === 'broken' ? 'csvMalformed' : undefined)
+  }
   return rows
 }
 
@@ -72,11 +74,11 @@ export function readCsv(input: string): CsvRow[] {
   const firstLine = text.trimStart().split(/\r\n|\r|\n/, 1)[0].replace(/"(?:""|[^"])*"/g, '')
   const [header, ...records] = readRecords(text, firstLine.includes(';') && !firstLine.includes(',') ? ';' : ',')
   const columns = header?.fields.map(field => field.trim()) ?? []
-  if (header?.malformed || new Set(columns).size !== columns.length || !csvFields.every(field => columns.includes(field))) {
+  if (header?.quotingProblem || new Set(columns).size !== columns.length || !csvFields.every(field => columns.includes(field))) {
     throw new Error('header')
   }
 
-  return records.map(({ fields, record, malformed }) => {
+  return records.map(({ fields, record, quotingProblem }) => {
     const ownRow = fields[columns.indexOf(ownFormat)] === '1'
     function get(key: string) {
       const value = fields[columns.indexOf(key)] ?? ''
@@ -98,7 +100,7 @@ export function readCsv(input: string): CsvRow[] {
     }
     const review = reviewCard(card)
     let problem: CsvProblem | undefined
-    if (malformed) problem = 'csvMalformed'
+    if (quotingProblem) problem = quotingProblem
     else if (fields.length > columns.length) problem = 'csvColumns'
     else if (!isMusic) problem = 'csvKind'
     return {
@@ -116,7 +118,7 @@ export function readCsv(input: string): CsvRow[] {
 
 export function writeCsv(rows: CsvRow[]): string {
   const lines = rows.map(({ card, sourceYear, originalReleaseYear, kind }) => [
-    ...[card.title, card.artist, originalReleaseYear ? sourceYear : card.releaseYear,
+    ...[card.title, card.artist, originalReleaseYear && card.releaseYear.trim() ? sourceYear : card.releaseYear,
       spotifyCsvLink(card.songLink)?.url ?? '', originalReleaseYear ? card.releaseYear : '', kind].map(value => {
       const escaped = formula.test(value) || value.startsWith("'") ? `'${value}` : value
       return `"${escaped.replaceAll('"', '""')}"`

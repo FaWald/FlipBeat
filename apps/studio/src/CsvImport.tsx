@@ -45,11 +45,13 @@ export function CsvImport({ editions, confirm, close }: {
   }
   const included = rows.filter(row => row.include)
   const badLinks = rows.some((row, index) => row.include && row.card.songLink.trim() && !sources[index])
-  const duplicatesNeedReview = rows.some((row, index) => {
+  const requiresDuplicateConfirmation = rows.map((row, index) => {
     const id = sources[index]?.id
-    return row.include && id && (existing.has(id) || (selected.get(id) ?? 0) > 1) && !row.keepDuplicate
+    return row.include && id !== undefined && (existing.has(id) || (selected.get(id) ?? 0) > 1)
   })
-  const blocked = badLinks || duplicatesNeedReview
+  const duplicatesNeedReview = rows.some((row, index) => requiresDuplicateConfirmation[index] && !row.keepDuplicate)
+  const unclosedQuote = rows.some(row => row.problem === 'csvUnclosedQuote')
+  const blocked = badLinks || duplicatesNeedReview || unclosedQuote
   const pageCount = Math.ceil(rows.length / pageSize)
 
   async function load(file: File) {
@@ -133,7 +135,7 @@ export function CsvImport({ editions, confirm, close }: {
                 const reviewedCard = { ...card, needsLinkReview }
                 const review = reviewCard(reviewedCard)
                 const duplicate = source && (existing.has(source.id) || (seen.get(source.id) ?? 0) > 1)
-                const canKeep = row.include && source && (existing.has(source.id) || (selected.get(source.id) ?? 0) > 1)
+                const canKeep = requiresDuplicateConfirmation[page * pageSize + index]
                 return <tr key={row.record}>
                   <th scope="row">{row.record}</th>
                   <td><input type="checkbox" aria-label={`${t.csvInclude} ${row.record}`} checked={row.include} disabled={Boolean(row.problem)}
@@ -152,7 +154,7 @@ export function CsvImport({ editions, confirm, close }: {
                       }} />
                   </td>)}
                   <td>
-                    {row.problem ? <p>{t[row.problem]}</p> : <>
+                    {row.problem ? <p>{row.problem === 'csvUnclosedQuote' ? t.csvMalformed : t[row.problem]}</p> : <>
                       {duplicate && <p>{t.csvDuplicate}</p>}
                       {canKeep && <label><input type="checkbox" checked={Boolean(row.keepDuplicate)}
                         onChange={event => update(row.record, { keepDuplicate: event.target.checked })} />{t.csvKeepDuplicate}</label>}
@@ -172,6 +174,7 @@ export function CsvImport({ editions, confirm, close }: {
           </div>}
           {badLinks && <p className="issues" role="status">{t.csvResolveLinks}</p>}
           {duplicatesNeedReview && <p className="issues" role="status">{t.csvResolveDuplicates}</p>}
+          {unclosedQuote && <p className="issues" role="alert">{t.csvUnclosedQuote}</p>}
           <div className="item-actions">
             <button disabled={!included.length || blocked} onClick={downloadReviewed}>
               <Download />{t.csvDownload}

@@ -120,6 +120,25 @@ test('save and restore 300 reviewed cards in order without changing the original
   expect(external).toEqual([])
 })
 
+test('preserve a cleared original year and require a new upload for an ambiguous file ending', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Import CSV' }).click()
+  const broken = `${header}\nValid,Art,1984,${link}\n"Never closed\nHidden,Art,1984,${link}`
+  await upload(page, broken)
+  await expect(page.getByRole('alert')).toContainText('cannot tell where the remaining rows begin')
+  await expect(page.getByRole('button', { name: 'Download reviewed CSV' })).toBeDisabled()
+
+  await upload(page, `${header},originalReleaseYear\nRemaster,Artist,2020,${link},1984`)
+  const year = page.getByLabel('Release year · row 2', { exact: true })
+  await year.fill('')
+  const downloading = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download reviewed CSV' }).click()
+  await upload(page, await readFile(await (await downloading).path(), 'utf8'))
+  await expect(year).toHaveValue('')
+  await expect(page.getByText('Draft', { exact: true })).toBeVisible()
+  await expect(page.getByLabel('Include row 2', { exact: true })).not.toBeChecked()
+})
+
 test('review Spotify links locally, then restore the saved edition independently', async ({ page, browser }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Import CSV' }).click()
