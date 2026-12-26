@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flipbeat_player/player.dart';
+import 'package:flipbeat_player/game.dart' show CountdownCue, PlayCue;
 import 'package:flipbeat_player/orientation.dart';
 import 'package:flipbeat_player/song_link.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,6 +15,7 @@ class Phone {
   final requests = <Uri>[];
   final samples = StreamController<OrientationSample>.broadcast(sync: true);
   final awake = <bool>[];
+  PlayCue? playCue;
   MusicService preferred = MusicService.spotify;
   var settingsVisits = 0;
   late VoidCallback cameraFailed;
@@ -31,6 +33,7 @@ class Phone {
       return dispatch();
     },
     keepAwake: (enabled) async => awake.add(enabled),
+    playCue: playCue,
     orientation: samples.stream,
     preferredService: preferred,
     savePreference: (service) async => preferred = service,
@@ -52,6 +55,164 @@ Future<void> roundTrip(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'optional haptic cues follow countdown attempts without affecting handoff',
+    (tester) async {
+      final cues = <CountdownCue>[];
+      final phone = Phone()
+        ..playCue = (cue) async {
+          cues.add(cue);
+          if (cue == CountdownCue.cancelled) {
+            throw Exception('Feedback unavailable');
+          }
+        };
+      await tester.pumpWidget(phone.app());
+      await tap(tester, 'Start game');
+      phone.frame([track]);
+      await tester.pump();
+      expect(cues, isEmpty);
+      await tap(tester, 'Start countdown');
+      await tap(tester, 'Cancel');
+      expect(cues, isEmpty);
+
+      final toggle = find.widgetWithText(SwitchListTile, 'Haptic cues');
+      await tester.ensureVisible(toggle);
+      await tester.tap(toggle);
+      await tester.pump();
+      await tap(tester, 'Start countdown');
+      await tap(tester, 'Cancel');
+      await tester.pump(const Duration(seconds: 2));
+      expect(cues, [CountdownCue.started, CountdownCue.cancelled]);
+      expect(phone.requests, isEmpty);
+
+      await tap(tester, 'Start countdown');
+      await tester.pump(const Duration(seconds: 2));
+      await roundTrip(tester);
+      expect(cues, [
+        CountdownCue.started,
+        CountdownCue.cancelled,
+        CountdownCue.started,
+      ]);
+      expect(phone.requests, [Uri.parse(track)]);
+    },
+  );
+
+  for (final german in [false, true]) {
+    testWidgets(
+      'a host recovers and completes a turn in ${german ? 'German' : 'English'}',
+      (tester) async {
+        final locale = Locale(german ? 'de' : 'en');
+        tester.platformDispatcher.localesTestValue = [locale];
+        addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+        await tester.binding.setSurfaceSize(const Size(360, 720));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final phone = Phone();
+        await tester.pumpWidget(phone.app());
+        String local(String en, String de) => german ? de : en;
+        final start = local('Start game', 'Spiel starten');
+        final countdown = local('Start countdown', 'Countdown starten');
+        final next = local('Next card', 'Nächste Karte');
+        await tap(tester, start);
+        phone.cameraFailed();
+        await tester.pump();
+        expect(
+          find.text(local('Camera unavailable', 'Kamera nicht verfügbar')),
+          findsOneWidget,
+        );
+        await tap(
+          tester,
+          local('Open app settings', 'App-Einstellungen öffnen'),
+        );
+        expect(phone.settingsVisits, 1);
+        await tap(tester, local('Try camera again', 'Kamera erneut versuchen'));
+        phone.frame(['invalid']);
+        await tester.pump();
+        expect(
+          find.text(local('Unsupported card', 'Ungeeignete Karte')),
+          findsOneWidget,
+        );
+        await tap(tester, next);
+        phone.frame([appleTrack]);
+        await tester.pump();
+        expect(
+          find.text(
+            local('No link for this service', 'Kein Link für diesen Dienst'),
+          ),
+          findsOneWidget,
+        );
+        await tap(tester, next);
+        phone.dispatch = () async => throw Exception('secret: $track');
+        phone.frame([track]);
+        await tester.pump();
+        await tap(tester, countdown);
+        await tap(tester, local('Cancel', 'Abbrechen'));
+        await tester.pump(const Duration(seconds: 2));
+        expect(phone.requests, isEmpty);
+        await tap(tester, countdown);
+        await tester.pump(const Duration(seconds: 2));
+        expect(
+          find.text(local('Could not confirm handoff', 'Übergabe unbestätigt')),
+          findsOneWidget,
+        );
+        expect(find.textContaining(RegExp('secret|https:')), findsNothing);
+        await tap(tester, next);
+        phone.dispatch = () async => true;
+        phone.frame([track]);
+        await tester.pump();
+        await tap(tester, countdown);
+        await tester.pump(const Duration(seconds: 2));
+        await roundTrip(tester);
+        expect(find.text(local('Link sent', 'Link gesendet')), findsOneWidget);
+        expect(find.text('Camera preview'), findsNothing);
+        expect(phone.requests, [Uri.parse(track), Uri.parse(track)]);
+        await tap(tester, local('End game', 'Spiel beenden'));
+        expect(find.text(start), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('a temporary shared card opens only the approved recording', (
+    tester,
+  ) async {
+    final phone = Phone();
+    await tester.pumpWidget(phone.app());
+    const fixture = 'FLIPBEAT-POC\n$track\n$appleTrack';
+    await tap(tester, 'Start game');
+    for (final invalid in [
+      'FLIPBEAT-V1\n$track\n$appleTrack',
+      'FLIPBEAT-POC\n$track\n$other',
+      'FLIPBEAT-POC\n$track\nhttps://music.apple.com/us/album/test/1234',
+      '$fixture\n$other',
+    ]) {
+      phone.frame([invalid]);
+      await tester.pump();
+      expect(find.text('Unsupported card'), findsOneWidget);
+      await tap(tester, 'Next card');
+    }
+    expect(phone.requests, isEmpty);
+    phone.frame([fixture]);
+    await tester.pump();
+    await tap(tester, 'Start countdown');
+    await tester.pump(const Duration(seconds: 2));
+    await roundTrip(tester);
+    expect(phone.requests, [Uri.parse(track)]);
+    expect(find.text('Camera preview'), findsNothing);
+    await tap(tester, 'End game');
+    await tap(tester, 'Apple Music');
+    await tap(tester, 'Start game');
+    phone.frame([fixture]);
+    await tester.pump();
+    await tap(tester, 'Start countdown');
+    await tester.pump(const Duration(seconds: 2));
+    await roundTrip(tester);
+    expect(phone.requests, [Uri.parse(track), Uri.parse(appleTrack)]);
+    await tap(tester, 'Next card');
+    expect(find.text('Camera preview'), findsOneWidget);
+  });
+
   testWidgets('a lost motion stream cannot launch a song at expiry', (
     tester,
   ) async {

@@ -1,0 +1,130 @@
+name: Player Android checks and builds
+
+on:
+  pull_request:
+    paths: ['apps/player/**', '.github/workflows/player-android.yml', 'LICENSE']
+  push:
+    branches: [main]
+    paths: ['apps/player/**', '.github/workflows/player-android.yml', 'LICENSE']
+  workflow_dispatch:
+    inputs:
+      signed_release:
+        description: Build a signed APK and AAB (requires android-release environment approval)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_SUPPRESS_ANALYTICS: 'true'
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/player
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          channel: stable
+          flutter-version: '3.50.4'
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze
+      - run: flutter test
+      - run: flutter build apk --debug --build-number="$GITHUB_RUN_NUMBER"
+      - name: Record test APK identity
+        run: |
+          set -euo pipefail
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk"
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | grep '^package:' > "$RUNNER_TEMP/build.txt"
+          printf 'revision=%s\n' "$GITHUB_SHA" >> "$RUNNER_TEMP/build.txt"
+          sha256sum "$apk" >> "$RUNNER_TEMP/build.txt"
+          cp ../../LICENSE "$RUNNER_TEMP/LICENSE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: player-android-test-${{ github.sha }}
+          path: |
+            apps/player/build/app/outputs/flutter-apk/app-debug.apk
+            ${{ runner.temp }}/build.txt
+            ${{ runner.temp }}/LICENSE
+          if-no-files-found: error
+
+  signed-release:
+    if: github.event_name == 'workflow_dispatch' && inputs.signed_release && github.ref == 'refs/heads/main'
+    needs: checks
+    environment: android-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: apps/player
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2
+        with:
+          channel: stable
+          flutter-version: '3.50.4'
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+      - run: flutter pub get --enforce-lockfile
+      - name: Build and verify signed packages
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          FLIPBEAT_ANDROID_STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          FLIPBEAT_ANDROID_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          FLIPBEAT_ANDROID_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          SIGNER_SHA256: ${{ vars.SIGNER_SHA256 }}
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_BASE64:?Configure the android-release KEYSTORE_BASE64 secret}"
+          : "${FLIPBEAT_ANDROID_STORE_PASSWORD:?Configure the android-release STORE_PASSWORD secret}"
+          : "${FLIPBEAT_ANDROID_KEY_ALIAS:?Configure the android-release KEY_ALIAS secret}"
+          : "${FLIPBEAT_ANDROID_KEY_PASSWORD:?Configure the android-release KEY_PASSWORD secret}"
+          : "${SIGNER_SHA256:?Configure the android-release SIGNER_SHA256 variable}"
+          expected=$(printf '%s' "$SIGNER_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+          umask 077
+          FLIPBEAT_ANDROID_KEYSTORE=$(mktemp "$RUNNER_TEMP/player-keystore.XXXXXX")
+          export FLIPBEAT_ANDROID_KEYSTORE
+          trap 'rm -f "$FLIPBEAT_ANDROID_KEYSTORE"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$FLIPBEAT_ANDROID_KEYSTORE"
+          unset KEYSTORE_BASE64
+          flutter build apk --release --build-number="$GITHUB_RUN_NUMBER"
+          flutter build appbundle --release --build-number="$GITHUB_RUN_NUMBER"
+          apk=build/app/outputs/flutter-apk/app-release.apk
+          aab=build/app/outputs/bundle/release/app-release.aab
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          apk_signer=$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          jarsigner -verify "$aab"
+          aab_signer=$(LC_ALL=C keytool -printcert -jarfile "$aab" | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          [[ "$apk_signer" == "$expected" && "$aab_signer" == "$expected" ]]
+          "$tools/aapt" dump badging "$apk" | grep "^package: name='com.waldhuber.flipbeat.flipbeat_player' versionCode='$GITHUB_RUN_NUMBER'" > "$RUNNER_TEMP/build.txt"
+          printf 'revision=%s\nsigner=%s\n' "$GITHUB_SHA" "$expected" >> "$RUNNER_TEMP/build.txt"
+          sha256sum "$apk" "$aab" >> "$RUNNER_TEMP/build.txt"
+          cp ../../LICENSE "$RUNNER_TEMP/LICENSE"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: player-android-signed-${{ github.sha }}-${{ github.run_number }}
+          path: |
+            apps/player/build/app/outputs/flutter-apk/app-release.apk
+            apps/player/build/app/outputs/bundle/release/app-release.aab
+            ${{ runner.temp }}/build.txt
+            ${{ runner.temp }}/LICENSE
+          if-no-files-found: error

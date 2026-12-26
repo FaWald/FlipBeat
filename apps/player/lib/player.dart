@@ -20,6 +20,7 @@ class Player extends StatefulWidget {
     this.orientation,
     this.preferredService = MusicService.spotify,
     this.savePreference,
+    this.playCue,
     required this.openCameraSettings,
   });
 
@@ -29,6 +30,7 @@ class Player extends StatefulWidget {
   final Stream<OrientationSample>? orientation;
   final MusicService preferredService;
   final SavePreference? savePreference;
+  final PlayCue? playCue;
   final Future<void> Function() openCameraSettings;
 
   @override
@@ -43,6 +45,7 @@ class _PlayerState extends State<Player> with WidgetsBindingObserver {
     widget.orientation,
     widget.preferredService,
     widget.savePreference,
+    widget.playCue,
   );
 
   @override
@@ -150,8 +153,8 @@ class _PlayerState extends State<Player> with WidgetsBindingObserver {
       Step.rejected => (
         de ? 'Ungeeignete Karte' : 'Unsupported card',
         de
-            ? 'Nutze einen QR-Code für einen einzelnen Spotify- oder Apple-Music-Titel.'
-            : 'Use one QR code for a single Spotify or Apple Music track.',
+            ? 'Nutze eine FlipBeat-Testkarte oder einen QR-Code für einen einzelnen Spotify- oder Apple-Music-Titel.'
+            : 'Use a FlipBeat test card or a QR code for one Spotify or Apple Music track.',
         Icons.layers_clear_outlined,
       ),
       Step.mismatch => (
@@ -319,6 +322,13 @@ class _PlayerState extends State<Player> with WidgetsBindingObserver {
                       ),
                     ),
                   ],
+                  if (widget.playCue != null &&
+                      (game.step == Step.welcome || game.step == Step.ready))
+                    SwitchListTile(
+                      title: Text(de ? 'Haptische Hinweise' : 'Haptic cues'),
+                      value: game.cuesEnabled,
+                      onChanged: game.setCuesEnabled,
+                    ),
                   if (action != null) ...[
                     const SizedBox(height: 26),
                     FilledButton(onPressed: action.$2, child: Text(action.$1)),

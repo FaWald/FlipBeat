@@ -7,6 +7,7 @@ import 'package:sensors_plus/sensors_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import 'game.dart';
 import 'player.dart';
 import 'song_link.dart';
 
@@ -33,6 +34,10 @@ Future<void> main() async {
       handoff: (destination) =>
           launchUrl(destination, mode: LaunchMode.externalApplication),
       keepAwake: (enabled) => WakelockPlus.toggle(enable: enabled),
+      playCue: (cue) => switch (cue) {
+        CountdownCue.started => HapticFeedback.selectionClick(),
+        CountdownCue.cancelled => HapticFeedback.lightImpact(),
+      },
       orientation:
           accelerometerEventStream(
             samplingPeriod: const Duration(milliseconds: 50),

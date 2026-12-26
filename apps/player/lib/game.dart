@@ -22,6 +22,10 @@ typedef Handoff = Future<bool> Function(Uri destination);
 typedef KeepAwake = Future<void> Function(bool enabled);
 typedef SavePreference = Future<void> Function(MusicService service);
 
+enum CountdownCue { started, cancelled }
+
+typedef PlayCue = Future<void> Function(CountdownCue cue);
+
 class Game extends ChangeNotifier {
   Game(
     this._handoff,
@@ -29,12 +33,15 @@ class Game extends ChangeNotifier {
     this._orientation,
     this._preferred,
     this._savePreference,
+    this._playCue,
   );
 
   final Handoff _handoff;
   final KeepAwake _keepAwake;
   final Stream<OrientationSample>? _orientation;
   final SavePreference? _savePreference;
+  final PlayCue? _playCue;
+  bool cuesEnabled = false;
   MusicService _preferred;
   MusicService get preferred => _preferred;
   Step _step = Step.welcome;
@@ -71,6 +78,21 @@ class Game extends ChangeNotifier {
     _foreground = foreground;
     if (!foreground) cancel();
     _syncMotion();
+  }
+
+  void setCuesEnabled(bool enabled) {
+    if (step != Step.welcome && step != Step.ready) return;
+    cuesEnabled = enabled;
+    notifyListeners();
+  }
+
+  Future<void> _cue(CountdownCue cue) async {
+    if (!cuesEnabled) return;
+    try {
+      await _playCue?.call(cue);
+    } on Exception {
+      // Feedback is optional on this device.
+    }
   }
 
   void _syncMotion() {
@@ -148,15 +170,21 @@ class Game extends ChangeNotifier {
     final turn = _turn;
     return (codes) {
       if (turn != _turn || step != Step.scanning || codes.isEmpty) return;
-      final link = codes.length == 1 ? readSongLink(codes.single ?? '') : null;
-      if (link == null) {
+      final links = codes.length == 1
+          ? readCardLinks(codes.single ?? '')
+          : null;
+      if (links == null) {
         _show(Step.rejected);
-      } else if (link.service != _preferred) {
-        _show(Step.mismatch);
-      } else {
-        _destination = link.destination;
-        _show(Step.ready);
+        return;
       }
+      for (final link in links) {
+        if (link.service == _preferred) {
+          _destination = link.destination;
+          _show(Step.ready);
+          return;
+        }
+      }
+      _show(Step.mismatch);
     };
   }
 
@@ -185,6 +213,7 @@ class Game extends ChangeNotifier {
         unawaited(_open());
       }
     });
+    unawaited(_cue(CountdownCue.started));
   }
 
   void _stopCountdown() {
@@ -200,6 +229,7 @@ class Game extends ChangeNotifier {
     _needsLift = true;
     _stableSince = null;
     _show(Step.ready);
+    if (_foreground) unawaited(_cue(CountdownCue.cancelled));
   }
 
   Future<void> _open() async {
