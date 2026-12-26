@@ -1,6 +1,6 @@
 # Draft QR format for the Android print trial (#8)
 
-**Status:** Test format. The `FLIPBEAT-DRAFT-1` prefix marks this as an unpublished candidate for FlipBeat V1. The ten Android successes reported by the owner did not identify the cards, services or device, so they do not validate this encoding. Keep the draft marker until the [Android evidence](android-handoff-trial.md) is complete and the printed samples below have passed.
+**Status:** The owner reports that the new draft QR cards worked on Android without problems. The device, services tested, print dimensions and mismatch and return outcomes were not reported separately. Keep the `FLIPBEAT-DRAFT-1` marker until those details and the [proof-of-concept trial evidence](android-handoff-trial.md) are recorded. This is an unpublished candidate for FlipBeat V1.
 
 ## Payload
 
