@@ -1,5 +1,9 @@
 package com.waldhuber.flipbeat.flipbeat_player
 
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -19,6 +23,15 @@ class MainActivity : FlutterActivity() {
                         } else {
                             preferences.edit().putString("preferredService", service).apply()
                             result.success(null)
+                        }
+                    }
+                    "openAppSettings" -> {
+                        try {
+                            val app = Uri.fromParts("package", packageName, null)
+                            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app))
+                            result.success(null)
+                        } catch (_: ActivityNotFoundException) {
+                            result.error("settings_unavailable", "No settings activity", null)
                         }
                     }
                     else -> result.notImplemented()

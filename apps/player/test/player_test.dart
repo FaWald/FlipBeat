@@ -15,12 +15,15 @@ class Phone {
   final samples = StreamController<OrientationSample>.broadcast(sync: true);
   final awake = <bool>[];
   MusicService preferred = MusicService.spotify;
+  var settingsVisits = 0;
+  late VoidCallback cameraFailed;
   Future<bool> Function() dispatch = () async => true;
   late ValueChanged<List<String?>> frame;
 
   Widget app() => Player(
-    scanner: (onFrame) {
+    scanner: (onFrame, onFailure) {
       frame = onFrame;
+      cameraFailed = onFailure;
       return const Text('Camera preview');
     },
     handoff: (destination) async {
@@ -31,6 +34,7 @@ class Phone {
     orientation: samples.stream,
     preferredService: preferred,
     savePreference: (service) async => preferred = service,
+    openCameraSettings: () async => settingsVisits++,
   );
 }
 
@@ -48,6 +52,46 @@ Future<void> roundTrip(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'camera denial and a failed handoff allow a later successful scan',
+    (tester) async {
+      final phone = Phone();
+      await tester.pumpWidget(phone.app());
+      await tap(tester, 'Start game');
+      final staleFrame = phone.frame;
+      final staleError = phone.cameraFailed;
+      phone.cameraFailed();
+      await tester.pump();
+      expect(find.text('Camera unavailable'), findsOneWidget);
+      expect(find.text('Camera preview'), findsNothing);
+      staleFrame([track]);
+      await tap(tester, 'Open app settings');
+      expect(phone.settingsVisits, 1);
+      await roundTrip(tester);
+      expect(find.text('Camera preview'), findsNothing);
+      await tap(tester, 'Try camera again');
+      staleError();
+      staleFrame([other]);
+      await tester.pump();
+      expect(find.text('Camera preview'), findsOneWidget);
+      phone.dispatch = () async => false;
+      phone.frame([track]);
+      await tester.pump();
+      await tap(tester, 'Start countdown');
+      await tester.pump(const Duration(seconds: 2));
+      await roundTrip(tester);
+      expect(phone.requests, [Uri.parse(track)]);
+      await tap(tester, 'Next card');
+      phone.dispatch = () async => true;
+      phone.frame([other]);
+      await tester.pump();
+      await tap(tester, 'Start countdown');
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('Link sent'), findsOneWidget);
+      expect(phone.requests, [Uri.parse(track), Uri.parse(other)]);
+    },
+  );
+
   testWidgets('approve one service per game and skip mismatched tracks', (
     tester,
   ) async {

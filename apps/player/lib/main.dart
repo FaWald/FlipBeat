@@ -28,7 +28,8 @@ Future<void> main() async {
       preferredService: preferred,
       savePreference: (service) =>
           _settings.invokeMethod<void>('setPreferredService', service.name),
-      scanner: (onFrame) => CardCamera(onFrame),
+      scanner: (onFrame, onFailure) => CardCamera(onFrame, onFailure),
+      openCameraSettings: () => _settings.invokeMethod<void>('openAppSettings'),
       handoff: (destination) =>
           launchUrl(destination, mode: LaunchMode.externalApplication),
       keepAwake: (enabled) => WakelockPlus.toggle(enable: enabled),
@@ -48,8 +49,9 @@ Future<void> main() async {
 }
 
 class CardCamera extends StatefulWidget {
-  const CardCamera(this.onFrame, {super.key});
+  const CardCamera(this.onFrame, this.onFailure, {super.key});
   final ValueChanged<List<String?>> onFrame;
+  final VoidCallback onFailure;
 
   @override
   State<CardCamera> createState() => _CardCameraState();
@@ -94,13 +96,11 @@ class _CardCameraState extends State<CardCamera> with WidgetsBindingObserver {
         widget.onFrame([for (final code in capture.barcodes) code.rawValue]);
       }
     },
-    errorBuilder: (context, _) => Center(
-      child: Text(
-        Localizations.localeOf(context).languageCode == 'de'
-            ? 'Kamera nicht verfügbar. Prüfe den Kamerazugriff in den Android-Einstellungen.'
-            : 'Camera unavailable. Check camera access in Android settings.',
-        textAlign: TextAlign.center,
-      ),
-    ),
+    errorBuilder: (_, _) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onFailure();
+      });
+      return const SizedBox.shrink();
+    },
   );
 }

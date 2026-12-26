@@ -8,6 +8,7 @@ import 'orientation.dart';
 enum Step {
   welcome,
   scanning,
+  cameraUnavailable,
   rejected,
   mismatch,
   ready,
@@ -151,6 +152,16 @@ class Game extends ChangeNotifier {
     };
   }
 
+  VoidCallback get cameraFailed {
+    final turn = _turn;
+    return () {
+      if (turn == _turn && step == Step.scanning) {
+        _turn++;
+        _show(Step.cameraUnavailable);
+      }
+    };
+  }
+
   void startCountdown() => _startCountdown(automatic: false);
 
   void _startCountdown({required bool automatic}) {
@@ -203,6 +214,10 @@ class Game extends ChangeNotifier {
     }
     _turn++;
     _show(Step.scanning);
+  }
+
+  void retryCamera() {
+    if (step == Step.cameraUnavailable) _show(Step.scanning);
   }
 
   void _clear() {

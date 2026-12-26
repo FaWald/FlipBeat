@@ -32,8 +32,10 @@ SongLink? readSongLink(String code) {
     if (slug == '.' || slug == '..' || _invalidSlug.hasMatch(slug)) return null;
     final selected = url.queryParametersAll['i'] ?? const [];
     final album = match[2] == 'album';
-    if (album && (selected.length != 1 || !_appleId.hasMatch(selected.single)))
+    if (album &&
+        (selected.length != 1 || !_appleId.hasMatch(selected.single))) {
       return null;
+    }
     if (!album && selected.isNotEmpty) return null;
     return (
       service: MusicService.appleMusic,

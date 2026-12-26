@@ -7,8 +7,9 @@ import 'package:flipbeat_player/song_link.dart';
 void main(List<String> args) {
   const example = 'https://open.spotify.com/track/11dFghVXANMlKmJXsNCbNl';
   final link = readSongLink(args.isEmpty ? example : args.single);
-  if (link == null)
+  if (link == null) {
     throw ArgumentError('Expected a Spotify or Apple Music track link');
+  }
   final image = QrImage(
     QrCode(
       payload: QrPayload.fromString(link.destination.toString()),

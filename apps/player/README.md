@@ -48,4 +48,6 @@ with exactly one numeric `i` selector. Player removes the share query fields
 other than the selector. Validation cannot establish catalog availability or
 app routing.
 UI tests substitute the camera, clock, screen-awake control and dispatch.
-Physical Android verification and permission recovery are separate milestones.
+If the camera is unavailable, allow access in the app settings and select
+**Try camera again**. Returning from settings does not start the camera.
+Physical Android verification is a separate milestone.

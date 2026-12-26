@@ -4,7 +4,10 @@ import 'game.dart';
 import 'orientation.dart';
 import 'song_link.dart';
 
-typedef Scanner = Widget Function(ValueChanged<List<String?>> onFrame);
+typedef Scanner = Widget Function(
+  ValueChanged<List<String?>> onFrame,
+  VoidCallback onFailure,
+);
 const _mint = Color(0xff83f5c2);
 const _ink = Color(0xff101020);
 
@@ -17,6 +20,7 @@ class Player extends StatefulWidget {
     this.orientation,
     this.preferredService = MusicService.spotify,
     this.savePreference,
+    required this.openCameraSettings,
   });
 
   final Scanner scanner;
@@ -25,12 +29,14 @@ class Player extends StatefulWidget {
   final Stream<OrientationSample>? orientation;
   final MusicService preferredService;
   final SavePreference? savePreference;
+  final Future<void> Function() openCameraSettings;
 
   @override
   State<Player> createState() => _PlayerState();
 }
 
 class _PlayerState extends State<Player> with WidgetsBindingObserver {
+  bool _settingsUnavailable = false;
   late final game = Game(
     widget.handoff,
     widget.keepAwake,
@@ -101,6 +107,13 @@ class _PlayerState extends State<Player> with WidgetsBindingObserver {
             : 'Fit one QR code inside the frame.',
         Icons.qr_code_scanner,
       ),
+      Step.cameraUnavailable => (
+        de ? 'Kamera nicht verfügbar' : 'Camera unavailable',
+        de
+            ? 'Erlaube den Kamerazugriff. Öffne bei Bedarf die App-Einstellungen und versuche es danach erneut.'
+            : 'Allow camera access. Open app settings if needed, then return and try again.',
+        Icons.no_photography_outlined,
+      ),
       Step.ready => (
         de ? 'Karte bereit' : 'Card ready',
         de
@@ -156,6 +169,10 @@ class _PlayerState extends State<Player> with WidgetsBindingObserver {
         game.startCountdown,
       ),
       Step.countdown => (de ? 'Abbrechen' : 'Cancel', game.cancel),
+      Step.cameraUnavailable => (
+        de ? 'Kamera erneut versuchen' : 'Try camera again',
+        game.retryCamera,
+      ),
       Step.rejected ||
       Step.mismatch ||
       Step.failed ||
@@ -198,7 +215,7 @@ class _PlayerState extends State<Player> with WidgetsBindingObserver {
                       ),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(23),
-                        child: widget.scanner(game.scan),
+                        child: widget.scanner(game.scan, game.cameraFailed),
                       ),
                     )
                   else if (game.step == Step.countdown)
@@ -306,6 +323,31 @@ class _PlayerState extends State<Player> with WidgetsBindingObserver {
                     const SizedBox(height: 26),
                     FilledButton(onPressed: action.$2, child: Text(action.$1)),
                   ],
+                  if (game.step == Step.cameraUnavailable)
+                    TextButton(
+                      onPressed: () async {
+                        try {
+                          await widget.openCameraSettings();
+                          if (mounted) {
+                            setState(() => _settingsUnavailable = false);
+                          }
+                        } on Exception {
+                          if (mounted) {
+                            setState(() => _settingsUnavailable = true);
+                          }
+                        }
+                      },
+                      child: Text(
+                        de ? 'App-Einstellungen öffnen' : 'Open app settings',
+                      ),
+                    ),
+                  if (game.step == Step.cameraUnavailable &&
+                      _settingsUnavailable)
+                    Text(
+                      de
+                          ? 'Öffne die App-Einstellungen manuell.'
+                          : 'Open app settings manually.',
+                    ),
                 ],
               ),
             ),
