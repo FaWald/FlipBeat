@@ -11,7 +11,16 @@ export interface Edition {
   name: string
   cards: Card[]
   updatedAt: number
+  design?: CardDesign
 }
+
+export interface CardDesign {
+  layout: 'record' | 'stack'
+  colors: 'electric' | 'dusk' | 'paper'
+  font: 'display' | 'sans'
+}
+
+export const defaultDesign: CardDesign = { layout: 'record', colors: 'electric', font: 'display' }
 
 export function newEdition(name: string, cards: Card[] = []): Edition {
   return { id: crypto.randomUUID(), name, cards, updatedAt: Date.now() }

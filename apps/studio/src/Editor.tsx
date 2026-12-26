@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ArrowLeft, Disc3, Plus } from 'lucide-react'
 import { useText } from './language'
 import { newCard, reviewCard, type Card, type Edition } from './model'
+import { CardPreview } from './CardPreview'
 
 interface EditorProps {
   edition: Edition
@@ -49,13 +50,18 @@ export function Editor({ edition, save, close }: EditorProps) {
         )}
       </ol>
       </aside>
-      {card && <CardEditor key={card.id} card={card} update={updateCard} />}
+      {card && <CardEditor key={card.id} card={card} update={updateCard} edition={edition} save={save} />}
       </div>}
     </main>
   )
 }
 
-function CardEditor({ card, update }: { card: Card; update: (card: Card) => void }) {
+function CardEditor({ card, update, edition, save }: {
+  card: Card
+  update: (card: Card) => void
+  edition: Edition
+  save: (edition: Edition) => void
+}) {
   const { missing, invalidYear, invalidLink, draft } = reviewCard(card)
   const t = useText()
   return (
@@ -73,14 +79,8 @@ function CardEditor({ card, update }: { card: Card; update: (card: Card) => void
         {invalidLink && <p>{t.invalidLink}</p>}
       </div>
       </div>
-      <figure>
-        <div className="answer">
-          <Disc3 />{card.artist}
-          <strong>{card.releaseYear || '····'}</strong>
-          {card.title || t.untitled}
-        </div>
-        <figcaption>{t.answer}</figcaption>
-      </figure>
+      <CardPreview card={card} draft={draft} design={edition.design}
+        save={design => save({ ...edition, design })} />
     </section>
   )
 }

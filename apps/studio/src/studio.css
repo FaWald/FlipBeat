@@ -31,9 +31,9 @@ svg { width: 19px; height: 19px; flex: none }
 main { margin-top: clamp(24px, 5vw, 64px) }
 footer { align-items: flex-start; margin-block: 32px; justify-content: center }
 footer svg { margin-top: 1px }
-button, input { font: inherit; border: 0; color: inherit; border-radius: 11px }
+button, input, select { font: inherit; border: 0; color: inherit; border-radius: 11px }
 button { cursor: pointer; background: transparent; padding: 0; font-weight: 700; justify-content: center }
-button:focus-visible, input:focus { outline: 3px solid #797bff; outline-offset: 3px }
+button:focus-visible, input:focus, select:focus { outline: 3px solid #797bff; outline-offset: 3px }
 button:hover:enabled { color: var(--blue) }
 .primary { padding: 0 20px; min-height: 50px; background: var(--blue); color: white; flex: none }
 .primary:hover:enabled { background: var(--ink); color: white }
@@ -43,7 +43,7 @@ h2, .editions strong { font-size: 23px; letter-spacing: -.035em }
 form { align-items: end; flex-wrap: wrap; margin-top: 26px }
 label { display: block; font-size: 15px; font-weight: 700; margin-top: 18px }
 form label { flex: 1 1 185px; margin: 0 }
-input { width: 100%; display: block; margin-top: 6px; height: 50px; border: 1px solid #cdced7; padding: 0 14px; color: var(--ink); font-size: 16px; font-weight: 500 }
+input, select { width: 100%; display: block; margin-top: 6px; height: 50px; border: 1px solid #cdced7; padding: 0 14px; color: var(--ink); font-size: 16px; font-weight: 500; background: white }
 .hero {
   position: relative; isolation: isolate; overflow: hidden; background: var(--blue); color: white;
   padding: clamp(32px, 5vw, 72px); border-radius: 28px;
@@ -104,11 +104,21 @@ em { font: 700 12px 'DM Sans Variable',sans-serif; background: #fff0d4; color: #
 .complete { background: #e2f9ed; color: #116345 }
 .details { display: grid; grid-template-columns: 1.4fr 1fr; gap: 28px; align-items: center }
 .issues { color: #85430a; font-size: 14px; font-weight: 600; margin-top: 12px }
-figure { text-align: center; padding: 28px 18px; background: #f5f4ef; border-radius: 16px; container-type: inline-size }
-.answer { aspect-ratio: 1; background: var(--blue); color: white; border-radius: 14px; padding: 14px;
-  display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; font: 700 18px var(--display) }
-.answer strong { font-size: 29cqw; color: var(--lime); line-height: 1; letter-spacing: -.06em }
-figcaption { margin-top: 12px }
+.card-faces { display: grid; gap: 12px; margin-block: 16px; --card-bg: var(--blue); --card-ink: white; --card-accent: var(--lime); --card-font: var(--display) }
+.card-faces.dusk { --card-bg: #2f1f3e; --card-accent: #ffd3b4 }
+.card-faces.paper { --card-bg: #fff1d2; --card-ink: #17172c; --card-accent: #492ca0 }
+.card-faces.sans { --card-font: 'DM Sans Variable', sans-serif }
+.card-faces figure { text-align: center; background: var(--card-bg); color: var(--card-ink); border-radius: 16px; overflow: hidden; container-type: inline-size }
+.answer, .scannable { aspect-ratio: 1; padding: 8cqw; display: flex; flex-direction: column;
+  justify-content: center; align-items: center; gap: 3cqw; font: 700 8cqw/1.1 var(--card-font) }
+.answer strong { font-size: 29cqw; color: var(--card-accent); line-height: 1; letter-spacing: -.06em }
+.answer span { max-width: 100%; max-height: 2.2em; overflow: hidden }
+.qr-space { width: 56%; aspect-ratio: 1; border: 2px dashed currentColor; border-radius: 10px;
+  background: white; color: var(--ink); display: grid; place-items: center; padding: 4cqw; font-size: 6cqw }
+.stack .answer, .stack .scannable { align-items: start; text-align: left; border: 5cqw solid var(--card-accent) }
+.stack .answer strong { order: -1 }
+.stack .qr-space { align-self: center; text-align: center }
+figcaption { padding: 6px; background: #f5f4ef }
 .error { position: sticky; top: 0; z-index: 1; background: #ffeadb; color: #8a3011; font-weight: 700; padding: 16px; justify-content: space-between; flex-wrap: wrap }
 @media (max-width: 990px) {
   .details { grid-template-columns: 1fr }

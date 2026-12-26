@@ -52,6 +52,21 @@ const en = {
   drafts: 'Drafts',
   complete: 'Complete',
   answer: 'Answer side',
+  scannable: 'Scannable side',
+  layout: 'Card layout',
+  record: 'Record',
+  stack: 'Stack',
+  colors: 'Card colors',
+  electric: 'Electric',
+  dusk: 'Dusk',
+  paper: 'Paper',
+  font: 'Card font',
+  display: 'Display',
+  sans: 'Sans',
+  qrPreview: 'QR preview only · not printable',
+  spoiler: 'Check any custom text and artwork for spoilers before printing.',
+  draftPrint: 'Complete this draft before printing.',
+  clipped: 'The title or artist may not fit.',
 }
 
 const de: typeof en = {
@@ -93,6 +108,21 @@ const de: typeof en = {
   drafts: 'Entwürfe',
   complete: 'Vollständig',
   answer: 'Antwortseite',
+  scannable: 'Scanseite',
+  layout: 'Kartenlayout',
+  record: 'Schallplatte',
+  stack: 'Stapel',
+  colors: 'Kartenfarben',
+  electric: 'Elektrisch',
+  dusk: 'Abendrot',
+  paper: 'Papier',
+  font: 'Kartenschrift',
+  display: 'Display',
+  sans: 'Sans',
+  qrPreview: 'QR-Vorschau · nicht druckbar',
+  spoiler: 'Prüfe eigene Texte und Bilder vor dem Druck auf Hinweise zur Lösung.',
+  draftPrint: 'Vervollständige diesen Entwurf vor dem Druck.',
+  clipped: 'Titel oder Interpret passen möglicherweise nicht auf die Karte.',
 }
 
 export function useText() {
