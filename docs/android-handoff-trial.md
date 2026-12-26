@@ -1,6 +1,6 @@
 # Android printed-card handoff trial (#7)
 
-**Status:** Physical trial pending. Widget tests do not establish that a real phone reaches the correct recording.
+**Status:** The project owner reports that Player works on Android. The device, build, per-service streaks and scenario results have not been recorded; formal acceptance of #7 is still pending.
 
 ## Setup
 
