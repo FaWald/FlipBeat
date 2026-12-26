@@ -9,6 +9,7 @@ enum Step {
   welcome,
   scanning,
   rejected,
+  mismatch,
   ready,
   countdown,
   opening,
@@ -18,13 +19,23 @@ enum Step {
 
 typedef Handoff = Future<bool> Function(Uri destination);
 typedef KeepAwake = Future<void> Function(bool enabled);
+typedef SavePreference = Future<void> Function(MusicService service);
 
 class Game extends ChangeNotifier {
-  Game(this._handoff, this._keepAwake, this._orientation);
+  Game(
+    this._handoff,
+    this._keepAwake,
+    this._orientation,
+    this._preferred,
+    this._savePreference,
+  );
 
   final Handoff _handoff;
   final KeepAwake _keepAwake;
   final Stream<OrientationSample>? _orientation;
+  final SavePreference? _savePreference;
+  MusicService _preferred;
+  MusicService get preferred => _preferred;
   Step _step = Step.welcome;
   Step get step => _step;
   Uri? _destination;
@@ -103,8 +114,24 @@ class Game extends ChangeNotifier {
     }
   }
 
-  void approveSpotify() {
-    if (step == Step.welcome) _show(Step.scanning);
+  void chooseService(MusicService service) {
+    if (step != Step.welcome) return;
+    _preferred = service;
+    notifyListeners();
+  }
+
+  void startGame() {
+    if (step != Step.welcome) return;
+    unawaited(_rememberPreference());
+    _show(Step.scanning);
+  }
+
+  Future<void> _rememberPreference() async {
+    try {
+      await _savePreference?.call(_preferred);
+    } on Exception {
+      // Remembering a choice must not prevent a game from starting.
+    }
   }
 
   // A camera callback can arrive after disposal, even during a new scan.
@@ -112,10 +139,15 @@ class Game extends ChangeNotifier {
     final turn = _turn;
     return (codes) {
       if (turn != _turn || step != Step.scanning || codes.isEmpty) return;
-      _destination = codes.length == 1
-          ? spotifySongLink(codes.single ?? '')
-          : null;
-      _show(_destination == null ? Step.rejected : Step.ready);
+      final link = codes.length == 1 ? readSongLink(codes.single ?? '') : null;
+      if (link == null) {
+        _show(Step.rejected);
+      } else if (link.service != _preferred) {
+        _show(Step.mismatch);
+      } else {
+        _destination = link.destination;
+        _show(Step.ready);
+      }
     };
   }
 
@@ -163,7 +195,10 @@ class Game extends ChangeNotifier {
   }
 
   void nextCard() {
-    if (step != Step.sent && step != Step.rejected && step != Step.failed) {
+    if (step != Step.sent &&
+        step != Step.rejected &&
+        step != Step.mismatch &&
+        step != Step.failed) {
       return;
     }
     _turn++;

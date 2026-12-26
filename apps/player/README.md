@@ -26,13 +26,16 @@ for *Cut To The Feeling* by Carly Rae Jepsen, under the project's
 [ordinary handoff decision](../../docs/product-decisions.md#privacy-and-rights).
 The generator is offline and includes no recording or artwork. Pass another
 permitted Spotify track URL as the first argument to substitute your own card.
-Use synthetic data only in automation.
+Pass a permitted Apple Music track share URL (including the `i` parameter if
+shared from an album page) to generate `apple-music-card.svg` instead. Use
+synthetic links in automation.
 
-1. Read the spoiler warning and approve Spotify with **Start game**. Allow
+1. Read the spoiler warning, choose one service and approve it with **Start game**. Allow
    camera access. Present the QR, then check that the camera stops.
-2. Tap **Start countdown**, cancel and try again. Only the second attempt
-   should open the track, after two full seconds. Verify the recording in
-   Spotify or the browser. A tap on Play may be necessary.
+2. Lay the phone face down, or tap **Start countdown**. Lift during an automatic
+   countdown or use **Cancel** to keep the scan and try again. The default delay
+   is two seconds; you can choose one, two or three. Verify the recording in
+   the music app or browser. A tap on Play may be necessary.
 3. Stop playback there and return manually. Check that the camera remains
    off until **Next card**, then repeat with the same card. **End game**
    clears approval and cancels any countdown.
@@ -40,7 +43,9 @@ Use synthetic data only in automation.
 Only canonical `https://open.spotify.com/track/` links with a 22-character
 alphanumeric ID are accepted, optionally with `intl-xx/` before `track/`,
 a trailing slash and a single `si` share parameter. The destination is rebuilt
-from the ID. Validation cannot establish catalog availability or app routing.
+from the ID. Apple Music accepts a single-track song URL or an album share URL
+with exactly one numeric `i` selector. Player removes the share query fields
+other than the selector. Validation cannot establish catalog availability or
+app routing.
 UI tests substitute the camera, clock, screen-awake control and dispatch.
-Physical Android verification, motion, multiple services and permission
-recovery are separate milestones.
+Physical Android verification and permission recovery are separate milestones.

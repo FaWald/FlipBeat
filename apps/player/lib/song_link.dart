@@ -10,3 +10,53 @@ Uri? spotifySongLink(String code) {
   if (match == null) return null;
   return Uri.https('open.spotify.com', '/track/${match[1]}');
 }
+
+final _appleTrack = RegExp(
+  r'^https://music\.apple\.com/([a-z]{2})/(album|song)/'
+  r'([a-zA-Z0-9._~%!-]+)/([0-9]{1,24})/?(?:\?([a-zA-Z0-9._~%=&+\-]{1,512}))?$',
+);
+final _appleId = RegExp(r'^[0-9]{1,24}$');
+final _invalidSlug = RegExp(r'[/\\\x00-\x1f\x7f]');
+
+SongLink? readSongLink(String code) {
+  final spotify = spotifySongLink(code);
+  if (spotify != null) {
+    return (service: MusicService.spotify, destination: spotify);
+  }
+  final match = _appleTrack.firstMatch(code);
+  if (match == null) return null;
+  final url = Uri.tryParse(code);
+  if (url == null) return null;
+  try {
+    final slug = Uri.decodeComponent(match[3]!);
+    if (slug == '.' || slug == '..' || _invalidSlug.hasMatch(slug)) return null;
+    final selected = url.queryParametersAll['i'] ?? const [];
+    final album = match[2] == 'album';
+    if (album && (selected.length != 1 || !_appleId.hasMatch(selected.single)))
+      return null;
+    if (!album && selected.isNotEmpty) return null;
+    return (
+      service: MusicService.appleMusic,
+      destination: Uri(
+        scheme: 'https',
+        host: 'music.apple.com',
+        pathSegments: [match[1]!, match[2]!, slug, match[4]!],
+        queryParameters: album ? {'i': selected.single} : null,
+      ),
+    );
+  } on FormatException {
+    return null;
+  } on ArgumentError {
+    return null;
+  }
+}
+
+enum MusicService {
+  spotify('Spotify'),
+  appleMusic('Apple Music');
+
+  const MusicService(this.label);
+  final String label;
+}
+
+typedef SongLink = ({MusicService service, Uri destination});

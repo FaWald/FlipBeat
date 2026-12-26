@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart' hide Step;
 
 import 'game.dart';
 import 'orientation.dart';
+import 'song_link.dart';
 
 typedef Scanner = Widget Function(ValueChanged<List<String?>> onFrame);
 const _mint = Color(0xff83f5c2);
@@ -14,19 +15,29 @@ class Player extends StatefulWidget {
     required this.handoff,
     required this.keepAwake,
     this.orientation,
+    this.preferredService = MusicService.spotify,
+    this.savePreference,
   });
 
   final Scanner scanner;
   final Handoff handoff;
   final KeepAwake keepAwake;
   final Stream<OrientationSample>? orientation;
+  final MusicService preferredService;
+  final SavePreference? savePreference;
 
   @override
   State<Player> createState() => _PlayerState();
 }
 
 class _PlayerState extends State<Player> with WidgetsBindingObserver {
-  late final game = Game(widget.handoff, widget.keepAwake, widget.orientation);
+  late final game = Game(
+    widget.handoff,
+    widget.keepAwake,
+    widget.orientation,
+    widget.preferredService,
+    widget.savePreference,
+  );
 
   @override
   void initState() {
@@ -77,10 +88,10 @@ class _PlayerState extends State<Player> with WidgetsBindingObserver {
     final de = Localizations.localeOf(context).languageCode == 'de';
     final (title, hint, icon) = switch (game.step) {
       Step.welcome => (
-        de ? 'Spielen mit Spotify' : 'Play with Spotify',
+        de ? 'Musikdienst wählen' : 'Choose a music service',
         de
-            ? 'Mit dem Start erlaubst du Spotify-Links für dieses Spiel. Die Kamera scannt die Karten.'
-            : 'Start game to allow FlipBeat to open Spotify links for this game. The camera only scans QR codes.',
+            ? 'Mit dem Start erlaubst du Links zum gewählten Dienst für dieses Spiel.'
+            : 'Start game to allow links to the selected service for this game.',
         Icons.graphic_eq_rounded,
       ),
       Step.scanning => (
@@ -106,7 +117,7 @@ class _PlayerState extends State<Player> with WidgetsBindingObserver {
       ),
       Step.opening => (
         de ? 'Link wird geöffnet' : 'Opening link',
-        'Spotify',
+        game.preferred.label,
         Icons.open_in_new,
       ),
       Step.sent => (
@@ -126,22 +137,27 @@ class _PlayerState extends State<Player> with WidgetsBindingObserver {
       Step.rejected => (
         de ? 'Ungeeignete Karte' : 'Unsupported card',
         de
-            ? 'Nutze einen QR-Code für einen einzelnen Spotify-Titel.'
-            : 'Use one QR code for a single Spotify track.',
+            ? 'Nutze einen QR-Code für einen einzelnen Spotify- oder Apple-Music-Titel.'
+            : 'Use one QR code for a single Spotify or Apple Music track.',
+        Icons.layers_clear_outlined,
+      ),
+      Step.mismatch => (
+        de ? 'Kein Link für diesen Dienst' : 'No link for this service',
+        de
+            ? 'Überspringe die Karte. Deine Dienstwahl bleibt erhalten.'
+            : 'Skip the card to keep playing with your chosen service.',
         Icons.layers_clear_outlined,
       ),
     };
     final action = switch (game.step) {
-      Step.welcome => (
-        de ? 'Spiel starten' : 'Start game',
-        game.approveSpotify,
-      ),
+      Step.welcome => (de ? 'Spiel starten' : 'Start game', game.startGame),
       Step.ready => (
         de ? 'Countdown starten' : 'Start countdown',
         game.startCountdown,
       ),
       Step.countdown => (de ? 'Abbrechen' : 'Cancel', game.cancel),
       Step.rejected ||
+      Step.mismatch ||
       Step.failed ||
       Step.sent => (de ? 'Nächste Karte' : 'Next card', game.nextCard),
       _ => null,
@@ -247,7 +263,20 @@ class _PlayerState extends State<Player> with WidgetsBindingObserver {
                           game.setDelay(value.single),
                     ),
                   ],
-                  if (game.step == Step.welcome)
+                  if (game.step == Step.welcome) ...[
+                    const SizedBox(height: 18),
+                    SegmentedButton<MusicService>(
+                      segments: [
+                        for (final service in MusicService.values)
+                          ButtonSegment(
+                            value: service,
+                            label: Text(service.label),
+                          ),
+                      ],
+                      selected: {game.preferred},
+                      onSelectionChanged: (value) =>
+                          game.chooseService(value.single),
+                    ),
                     Container(
                       margin: const EdgeInsets.only(top: 18),
                       padding: const EdgeInsets.all(14),
@@ -272,6 +301,7 @@ class _PlayerState extends State<Player> with WidgetsBindingObserver {
                         ],
                       ),
                     ),
+                  ],
                   if (action != null) ...[
                     const SizedBox(height: 26),
                     FilledButton(onPressed: action.$2, child: Text(action.$1)),

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:sensors_plus/sensors_plus.dart';
@@ -7,22 +8,44 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
 import 'player.dart';
+import 'song_link.dart';
 
-void main() => runApp(
-  Player(
-    scanner: (onFrame) => CardCamera(onFrame),
-    handoff: (destination) =>
-        launchUrl(destination, mode: LaunchMode.externalApplication),
-    keepAwake: (enabled) => WakelockPlus.toggle(enable: enabled),
-    orientation:
-        accelerometerEventStream(
-          samplingPeriod: const Duration(milliseconds: 50),
-        ).map(
-          (event) =>
-              (x: event.x, y: event.y, z: event.z, timestamp: event.timestamp),
-        ),
-  ),
-);
+const _settings = MethodChannel('flipbeat/player_settings');
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  var preferred = MusicService.spotify;
+  try {
+    if (await _settings.invokeMethod<String>('getPreferredService') ==
+        MusicService.appleMusic.name) {
+      preferred = MusicService.appleMusic;
+    }
+  } on Exception {
+    // The game can start even when local preferences are unavailable.
+  }
+  runApp(
+    Player(
+      preferredService: preferred,
+      savePreference: (service) =>
+          _settings.invokeMethod<void>('setPreferredService', service.name),
+      scanner: (onFrame) => CardCamera(onFrame),
+      handoff: (destination) =>
+          launchUrl(destination, mode: LaunchMode.externalApplication),
+      keepAwake: (enabled) => WakelockPlus.toggle(enable: enabled),
+      orientation:
+          accelerometerEventStream(
+            samplingPeriod: const Duration(milliseconds: 50),
+          ).map(
+            (event) => (
+              x: event.x,
+              y: event.y,
+              z: event.z,
+              timestamp: event.timestamp,
+            ),
+          ),
+    ),
+  );
+}
 
 class CardCamera extends StatefulWidget {
   const CardCamera(this.onFrame, {super.key});

@@ -2,16 +2,19 @@ import 'dart:async';
 
 import 'package:flipbeat_player/player.dart';
 import 'package:flipbeat_player/orientation.dart';
+import 'package:flipbeat_player/song_link.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 const track = 'https://open.spotify.com/track/0123456789abcdEFGHIJKL';
 const other = 'https://open.spotify.com/track/zzzzzzzzzzzzzzzzzzzzzz';
+const appleTrack = 'https://music.apple.com/us/album/test/1234?i=9876';
 
 class Phone {
   final requests = <Uri>[];
   final samples = StreamController<OrientationSample>.broadcast(sync: true);
   final awake = <bool>[];
+  MusicService preferred = MusicService.spotify;
   Future<bool> Function() dispatch = () async => true;
   late ValueChanged<List<String?>> frame;
 
@@ -26,6 +29,8 @@ class Phone {
     },
     keepAwake: (enabled) async => awake.add(enabled),
     orientation: samples.stream,
+    preferredService: preferred,
+    savePreference: (service) async => preferred = service,
   );
 }
 
@@ -43,6 +48,55 @@ Future<void> roundTrip(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('approve one service per game and skip mismatched tracks', (
+    tester,
+  ) async {
+    final phone = Phone();
+    await tester.pumpWidget(phone.app());
+    await tap(tester, 'Start game');
+    phone.frame([appleTrack]);
+    await tester.pump();
+    expect(find.text('No link for this service'), findsOneWidget);
+    await tap(tester, 'End game');
+    await tap(tester, 'Apple Music');
+    await tap(tester, 'Start game');
+    for (final invalid in [
+      'https://music.apple.com/us/album/test/1234',
+      'https://music.apple.com/us/album/test/1234?i=2&i=3',
+      'https://music.apple.com/us/playlist/test/pl.example',
+    ]) {
+      phone.frame([invalid]);
+      await tester.pump();
+      expect(find.text('Unsupported card'), findsOneWidget);
+      await tap(tester, 'Next card');
+    }
+    phone.frame([track]);
+    await tester.pump();
+    expect(find.text('No link for this service'), findsOneWidget);
+    await tap(tester, 'Next card');
+    phone.frame(['$appleTrack&itsct=share']);
+    await tester.pump();
+    await tap(tester, 'Start countdown');
+    await tester.pump(const Duration(seconds: 2));
+    await roundTrip(tester);
+    expect(phone.requests, [Uri.parse(appleTrack)]);
+    await tap(tester, 'Next card');
+    phone.frame([appleTrack]);
+    await tester.pump();
+    await tap(tester, 'Start countdown');
+    await tap(tester, 'End game');
+    await tester.pump(const Duration(seconds: 3));
+    expect(phone.requests, [Uri.parse(appleTrack)]);
+    expect(find.text('Camera preview'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(phone.app());
+    expect(find.text('Camera preview'), findsNothing);
+    await tap(tester, 'Start game');
+    phone.frame([track]);
+    await tester.pump();
+    expect(find.text('No link for this service'), findsOneWidget);
+  });
+
   testWidgets(
     'a stable face-down turn cancels on lift and starts a fresh delay',
     (tester) async {
