@@ -22,9 +22,10 @@ export function readSongLink(value: string): { service: MusicService; id: string
   const selectors = new URLSearchParams(apple[5]).getAll('i')
   const isAlbum = type === 'album'
   if (isAlbum ? selectors.length !== 1 || !/^\d{1,24}$/.test(selectors[0]) : selectors.length !== 0) return
+  const encodedSlug = encodeURIComponent(slug).replace(/['()*]/g, character => `%${character.charCodeAt(0).toString(16).toUpperCase()}`)
   return {
     service: 'appleMusic',
     id: isAlbum ? selectors[0] : pageId,
-    url: `https://music.apple.com/${storefront}/${type}/${encodeURIComponent(slug)}/${pageId}${isAlbum ? `?i=${selectors[0]}` : ''}`,
+    url: `https://music.apple.com/${storefront}/${type}/${encodedSlug}/${pageId}${isAlbum ? `?i=${selectors[0]}` : ''}`,
   }
 }

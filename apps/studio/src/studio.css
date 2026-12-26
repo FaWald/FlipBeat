@@ -104,6 +104,8 @@ input, select { width: 100%; display: block; margin-top: 6px; height: 50px; bord
 .print-cards li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto; align-items: start; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line) }
 .print-cards :is(label,.issues) { margin: 0 }
 .print-cards button { padding: 5px 8px; width: auto }
+.backup-restore { max-width: 430px }
+.backup-restore input[type=file] { height: auto; padding: 8px 12px }
 .editions span, li span { flex: 1 }
 small { display: block; margin-top: 4px }
 .back { color: var(--blue); margin-bottom: 14px }

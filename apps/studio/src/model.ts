@@ -8,6 +8,7 @@ export interface Card {
   songLink: string
   additionalLink?: string
   sameRecording?: boolean
+  needsLinkReview?: boolean
 }
 
 export interface Edition {
@@ -61,7 +62,7 @@ export function reviewCard(card: Card) {
   const links = [card.songLink, card.additionalLink ?? ''].filter(link => link.trim())
   const [first, second] = links.map(readSongLink)
   const conflict = Boolean(first && second && first.service === second.service && first.id !== second.id)
-  const invalidLink = (links.length > 0 && !first) || (links.length > 1 && !second)
+  const invalidLink = Boolean(card.needsLinkReview || (links.length > 0 && !first) || (links.length > 1 && !second))
   const sources = new Set([first?.service, second?.service].filter(service => service !== undefined))
   const draft = missing.length > 0 || invalidYear || invalidLink || conflict
   return { missing, invalidYear, invalidLink, conflict, sources, draft }

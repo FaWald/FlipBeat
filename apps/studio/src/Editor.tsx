@@ -6,6 +6,7 @@ import { CardPreview } from './CardPreview'
 import { CardIssues } from './CardIssues'
 import { PrintReview } from './PrintReview'
 import { readSongLink } from './songLinks'
+import { BackupDownload } from './EditionBackup'
 
 interface EditorProps {
   edition: Edition
@@ -40,6 +41,7 @@ export function Editor({ edition, editions, save, close }: EditorProps) {
         <h1>{edition.name}</h1>
         <div className="item-actions">
           <button onClick={() => setPrinting(true)}>{t.printReview}</button>
+          <BackupDownload edition={edition} />
           <button className="primary" onClick={() => appendCard(newCard())}><Plus />{t.add}</button>
         </div>
       </div>
@@ -94,7 +96,9 @@ function CardEditor({ card, update, edition, save, destinations, duplicate, remo
   function linkField(field: 'songLink' | 'additionalLink', label: string) {
     const value = card[field] ?? ''
     return <label>{label}<input type="url" placeholder="https://" value={value}
-      onChange={event => update({ ...card, [field]: event.target.value, sameRecording: false })}
+      onChange={event => update({
+        ...card, [field]: event.target.value, sameRecording: false, needsLinkReview: false,
+      })}
       onBlur={() => {
         const canonical = readSongLink(value)?.url
         if (canonical && canonical !== value) update({ ...card, [field]: canonical })

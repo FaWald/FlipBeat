@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ArrowRight, AudioLines, Disc3 } from 'lucide-react'
 import { copyEdition, newEdition, reviewCard, type Edition } from './model'
 import { useText } from './language'
+import { BackupRestore } from './EditionBackup'
 
 interface LibraryProps {
   editions: Edition[]
@@ -39,6 +40,9 @@ export function Library({ editions, open, create, save, remove, importCsv }: Lib
       <div className="item-actions">
         <button onClick={importCsv}>{t.csvImport}</button>
       </div>
+      <BackupRestore restore={item => create(
+        editions.some(existing => existing.id === item.id) ? copyEdition(item, t.copy) : item,
+      )} />
       <div className="editions">
         {editions.map(edition =>
           <article className="panel" key={edition.id} aria-label={edition.name}>

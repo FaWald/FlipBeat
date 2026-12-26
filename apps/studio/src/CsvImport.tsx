@@ -4,18 +4,14 @@ import { csvFields, maxCsvBytes, readCsv, songLinkKey, writeCsv, type CsvRow } f
 import { CardIssues } from './CardIssues'
 import { newEdition, reviewCard, type Edition } from './model'
 import { readSongLink } from './songLinks'
+import { downloadFile } from './download'
 import { useText } from './language'
 
 const pageSize = 25
 const example = 'title,artist,releaseYear,songLink,kind,originalReleaseYear\n"Example, Live","Example Band",2020,,track,1984\n'
 
 function downloadCsv(filename: string, text: string) {
-  const url = URL.createObjectURL(new Blob(['\uFEFF', text], { type: 'text/csv;charset=utf-8' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  downloadFile(filename, new Blob(['\uFEFF', text], { type: 'text/csv;charset=utf-8' }))
 }
 
 export function CsvImport({ editions, confirm, close }: {
