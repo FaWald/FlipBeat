@@ -1,16 +1,19 @@
 import { useState } from 'react'
 import { ArrowRight, AudioLines, Disc3 } from 'lucide-react'
-import { newEdition, reviewCard, type Edition } from './model'
+import { copyEdition, newEdition, reviewCard, type Edition } from './model'
 import { useText } from './language'
 
 interface LibraryProps {
   editions: Edition[]
   open: (edition: Edition) => void
   create: (edition: Edition) => void
+  save: (edition: Edition) => void
+  remove: (id: string) => void
 }
 
-export function Library({ editions, open, create }: LibraryProps) {
+export function Library({ editions, open, create, save, remove }: LibraryProps) {
   const [name, setName] = useState('')
+  const [rename, setRename] = useState<{ id: string; name: string }>()
   const t = useText()
   const first = !editions.length
   return (
@@ -34,11 +37,27 @@ export function Library({ editions, open, create }: LibraryProps) {
       </section>
       <div className="editions">
         {editions.map(edition =>
-          <button key={edition.id} onClick={() => open(edition)}>
-            <Disc3 /><span><strong>{edition.name}</strong>
-              <small>{t.cards}: {edition.cards.length} · {t.drafts}: {edition.cards.filter(item => reviewCard(item).draft).length}</small>
-            </span><ArrowRight />
-          </button>
+          <article className="panel" key={edition.id} aria-label={edition.name}>
+            <button className="edition-open" onClick={() => open(edition)}>
+              <Disc3 /><span><strong>{edition.name}</strong>
+                <small>{t.cards}: {edition.cards.length} · {t.drafts}: {edition.cards.filter(item => reviewCard(item).draft).length}</small>
+              </span><ArrowRight />
+            </button>
+            {rename?.id === edition.id ? <form onSubmit={event => {
+              event.preventDefault()
+              if (!rename.name.trim()) return
+              save({ ...edition, name: rename.name.trim() })
+              setRename(undefined)
+            }}>
+              <label>{t.name}<input autoFocus value={rename.name} onChange={event => setRename({ id: edition.id, name: event.target.value })} /></label>
+              <button type="submit" disabled={!rename.name.trim()}>{t.saveName}</button>
+              <button type="button" onClick={() => setRename(undefined)}>{t.cancel}</button>
+            </form> : <div className="item-actions">
+              <button onClick={() => setRename({ id: edition.id, name: edition.name })}>{t.renameEdition}</button>
+              <button onClick={() => save(copyEdition(edition, t.copy))}>{t.duplicateEdition}</button>
+              <button onClick={() => { if (window.confirm(`${t.confirmEdition}\n${edition.name}`)) remove(edition.id) }}>{t.deleteEdition}</button>
+            </div>}
+          </article>
         )}
       </div>
     </main>

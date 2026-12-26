@@ -30,6 +30,19 @@ export function newCard(): Card {
   return { id: crypto.randomUUID(), title: '', artist: '', releaseYear: '', songLink: '' }
 }
 
+export function copyCard(card: Card): Card {
+  return { ...card, id: crypto.randomUUID() }
+}
+
+export function copyEdition(edition: Edition, suffix: string): Edition {
+  return {
+    ...edition,
+    id: crypto.randomUUID(),
+    name: `${edition.name} (${suffix})`,
+    cards: edition.cards.map(copyCard),
+  }
+}
+
 const fields = ['title', 'artist', 'releaseYear', 'songLink'] as const
 
 // Completeness for editing. No service lookup or print approval.

@@ -26,7 +26,7 @@ function App() {
 
 function Studio({ language, changeLanguage }: { language: Language; changeLanguage: (lang: Language) => void }) {
   const t = useText()
-  const { editions, save, saving, problem, retry, recover } = useLibrary()
+  const { editions, save, remove, saving, problem, deletingConflict, retry, recover } = useLibrary()
   const [active, setActive] = useState<string>()
   const edition = editions?.find(item => item.id === active)
 
@@ -36,7 +36,7 @@ function Studio({ language, changeLanguage }: { language: Language; changeLangua
         <div className="wrap header-inner">
           <div className="brand"><img src="/mark.svg" alt="" />FlipBeat <span>Studio</span></div>
           {editions && !problem && <span className="save-status" role="status">
-            {!editions.length ? <><HardDrive />{t.local}</> : saving ? t.saving : <><CheckCircle2 />{t.saved}</>}
+            {saving ? t.saving : !editions.length ? <><HardDrive />{t.local}</> : <><CheckCircle2 />{t.saved}</>}
           </span>}
           <div className="languages">
             <button lang="en" aria-label="English" aria-pressed={language === 'en'} onClick={() => changeLanguage('en')}>EN</button>
@@ -45,15 +45,16 @@ function Studio({ language, changeLanguage }: { language: Language; changeLangua
         </div>
       </header>
       {problem && <div role="alert" className="wrap error">
-        {t[problem.type]}
+        {deletingConflict ? t.deleteConflict : t[problem.type]}
         {problem.type === 'conflict'
-          ? <button className="primary" onClick={() => setActive(recover(t.recovered))}>{t.recover}</button>
+          ? <button className="primary" onClick={() => setActive(recover(t.recovered))}>{deletingConflict ? t.restore : t.recover}</button>
           : <button className="primary" onClick={retry}>{t.retry}</button>}
       </div>}
       {!editions && !problem && <p className="wrap" role="status">{t.loading}</p>}
       {editions && (edition
-        ? <Editor key={edition.id} edition={edition} save={save} close={() => setActive(undefined)} />
+        ? <Editor key={edition.id} edition={edition} editions={editions} save={save} close={() => setActive(undefined)} />
         : <Library editions={editions} open={item => setActive(item.id)}
+            save={save} remove={remove}
             create={item => { save(item); setActive(item.id) }} />)}
       <footer className="wrap">
         <ShieldCheck aria-hidden="true" />

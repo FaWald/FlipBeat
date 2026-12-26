@@ -1,23 +1,23 @@
 import { useState } from 'react'
 import { ArrowLeft, Disc3, Plus } from 'lucide-react'
 import { useText } from './language'
-import { newCard, reviewCard, type Card, type Edition } from './model'
+import { copyCard, newCard, reviewCard, type Card, type Edition } from './model'
 import { CardPreview } from './CardPreview'
 
 interface EditorProps {
   edition: Edition
+  editions: Edition[]
   save: (edition: Edition) => void
   close: () => void
 }
 
-export function Editor({ edition, save, close }: EditorProps) {
+export function Editor({ edition, editions, save, close }: EditorProps) {
   const { cards } = edition
   const t = useText()
   const [selected, select] = useState(cards[0]?.id)
-  const card = cards.find(item => item.id === selected)
+  const card = cards.find(item => item.id === selected) ?? cards[0]
 
-  function addCard() {
-    const created = newCard()
+  function appendCard(created: Card) {
     save({ ...edition, cards: [...cards, created] })
     select(created.id)
   }
@@ -31,7 +31,7 @@ export function Editor({ edition, save, close }: EditorProps) {
       <button className="back" onClick={close}><ArrowLeft />{t.all}</button>
       <div className="row">
         <h1>{edition.name}</h1>
-        <button className="primary" onClick={addCard}><Plus />{t.add}</button>
+        <button className="primary" onClick={() => appendCard(newCard())}><Plus />{t.add}</button>
       </div>
       {!cards.length ? <section className="empty panel">
         <Disc3 /><h2>{t.empty}</h2><p>{t.guidance}</p>
@@ -41,7 +41,7 @@ export function Editor({ edition, save, close }: EditorProps) {
       <ol>
         {cards.map((item, index) =>
           <li key={item.id}>
-            <button onClick={() => select(item.id)} aria-current={item.id === selected}>
+            <button onClick={() => select(item.id)} aria-current={item.id === card?.id}>
               <small>{String(index + 1).padStart(2, '0')}</small>
               <span>{item.title.trim() || t.untitled}<small>{item.artist}</small></span>
               {reviewCard(item).draft && <em>{t.draft}</em>}
@@ -50,20 +50,33 @@ export function Editor({ edition, save, close }: EditorProps) {
         )}
       </ol>
       </aside>
-      {card && <CardEditor key={card.id} card={card} update={updateCard} edition={edition} save={save} />}
+      {card && <CardEditor key={card.id} card={card} update={updateCard} edition={edition} save={save}
+        destinations={editions.filter(item => item.id !== edition.id)}
+        duplicate={() => appendCard(copyCard(card))}
+        remove={() => {
+          if (window.confirm(`${t.confirmCard}\n${card.title.trim() || t.untitled}`)) {
+            save({ ...edition, cards: cards.filter(item => item.id !== card.id) })
+          }
+        }} />}
       </div>}
     </main>
   )
 }
 
-function CardEditor({ card, update, edition, save }: {
+function CardEditor({ card, update, edition, save, destinations, duplicate, remove }: {
   card: Card
   update: (card: Card) => void
   edition: Edition
   save: (edition: Edition) => void
+  destinations: Edition[]
+  duplicate: () => void
+  remove: () => void
 }) {
   const { missing, invalidYear, invalidLink, draft } = reviewCard(card)
   const t = useText()
+  const [destinationId, setDestination] = useState('')
+  const [copied, setCopied] = useState(false)
+  const destination = destinations.find(item => item.id === destinationId)
   return (
     <section className="panel details">
       <div>
@@ -78,6 +91,26 @@ function CardEditor({ card, update, edition, save }: {
         {invalidYear && <p>{t.invalidYear}</p>}
         {invalidLink && <p>{t.invalidLink}</p>}
       </div>
+      <div className="item-actions">
+        <button onClick={duplicate}>{t.duplicateCard}</button>
+        <button onClick={remove}>{t.deleteCard}</button>
+      </div>
+      {destinations.length > 0 && <>
+        <label>{t.copyDestination}
+          <select value={destinationId} onChange={event => { setDestination(event.target.value); setCopied(false) }}>
+            <option value="">{t.chooseEdition}</option>
+            {destinations.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </label>
+        <div className="item-actions">
+          <button disabled={!destination} onClick={() => {
+            if (!destination) return
+            save({ ...destination, cards: [...destination.cards, copyCard(card)] })
+            setCopied(true)
+          }}>{t.copyCard}</button>
+          {copied && <span role="status">{t.cardCopied}</span>}
+        </div>
+      </>}
       </div>
       <CardPreview card={card} draft={draft} design={edition.design}
         save={design => save({ ...edition, design })} />

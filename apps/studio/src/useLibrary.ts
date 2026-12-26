@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie'
 import { useEffect, useRef, useState } from 'react'
-import type { Edition } from './model'
+import { copyEdition, type Edition } from './model'
 
 const db = new Dexie('FlipBeatStudio')
 db.version(1).stores({ editions: 'id' })
@@ -12,10 +12,11 @@ interface StoredEdition {
 const records: Table<StoredEdition, string> = db.table('editions')
 
 type Problem = { type: 'load' | 'save' } | { type: 'conflict'; id: string; latest?: StoredEdition }
+type Pending = { id: string; edition: Edition | null }
 
 export function useLibrary() {
   const [editions, setEditions] = useState<Edition[] | null>(null)
-  const [pending, setPending] = useState<Edition[]>([])
+  const [pending, setPending] = useState<Pending[]>([])
   const [problem, setProblem] = useState<Problem>()
   const revisions = useRef(new Map<string, string>())
   const [writing, setWriting] = useState(false)
@@ -31,7 +32,12 @@ export function useLibrary() {
   function save(edition: Edition) {
     const edited = { ...edition, updatedAt: Date.now() }
     setEditions(current => [edited, ...current!.filter(item => item.id !== edited.id)])
-    setPending(queue => [...queue.filter(item => item.id !== edited.id), edited])
+    setPending(queue => [...queue.filter(item => item.id !== edited.id), { id: edited.id, edition: edited }])
+  }
+
+  function remove(id: string) {
+    setEditions(current => current!.filter(item => item.id !== id))
+    setPending(queue => [...queue.filter(item => item.id !== id), { id, edition: null }])
   }
 
   const next = pending[0]
@@ -47,11 +53,13 @@ export function useLibrary() {
         setProblem({ type: 'conflict', id, latest })
         return false
       }
-      await records.put({ id, revision, edition: next })
+      if (next.edition) await records.put({ id, revision, edition: next.edition })
+      else await records.delete(id)
       return true
     }).then(saved => {
       if (!saved) return
-      revisions.current.set(id, revision)
+      if (next.edition) revisions.current.set(id, revision)
+      else revisions.current.delete(id)
       // A newer edit may have replaced this snapshot during the write.
       setPending(queue => queue.filter(item => item !== next))
     }).catch(() => setProblem({ type: 'save' }))
@@ -72,18 +80,23 @@ export function useLibrary() {
   function recover(suffix: string) {
     if (problem?.type !== 'conflict') return
     const { id, latest } = problem
-    const local = pending.find(item => item.id === id)!
-    const copy = {
-      ...local, id: crypto.randomUUID(), name: `${local.name} (${suffix})`,
-      cards: local.cards.map(card => ({ ...card, id: crypto.randomUUID() })),
-    }
+    const local = pending.find(item => item.id === id)?.edition
     if (latest) revisions.current.set(id, latest.revision)
-    setEditions(items => items!.flatMap(item => item.id !== id ? [item] : latest ? [latest.edition] : []))
+    else revisions.current.delete(id)
+    setEditions(items => {
+      const remaining = items!.filter(item => item.id !== id)
+      return latest ? [latest.edition, ...remaining] : remaining
+    })
     setPending(queue => queue.filter(item => item.id !== id))
-    save(copy)
     setProblem(undefined)
-    return copy.id
+    if (local) {
+      const copy = copyEdition(local, suffix)
+      save(copy)
+      return copy.id
+    }
   }
 
-  return { editions, save, saving, problem, retry: () => setProblem(undefined), recover }
+  const deletingConflict = problem?.type === 'conflict'
+    && pending.some(item => item.id === problem.id && !item.edition)
+  return { editions, save, remove, saving, problem, deletingConflict, retry: () => setProblem(undefined), recover }
 }
