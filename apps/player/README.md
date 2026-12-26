@@ -45,6 +45,11 @@ followed by one validated track link per service on separate lines. It is not
 FlipBeat V1. To substitute your own permitted pair for the same recording, pass
 both links after `--shared`.
 
+To test the proposed V1 encoding with a recent Android build, run
+`dart run tool/print_card.dart --draft`. This generates three marked 65 mm SVGs.
+See the [draft format and print trial](../../docs/card-qr-draft.md) for expected
+destinations and measurements. The draft is distinct from published V1 cards.
+
 1. Read the spoiler warning, choose one service and approve it with **Start game**. Allow
    camera access. Present the QR, then check that the camera stops.
 2. Lay the phone face down, or tap **Start countdown**. Lift during an automatic

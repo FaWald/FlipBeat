@@ -153,8 +153,8 @@ class _PlayerState extends State<Player> with WidgetsBindingObserver {
       Step.rejected => (
         de ? 'Ungeeignete Karte' : 'Unsupported card',
         de
-            ? 'Nutze eine FlipBeat-Testkarte oder einen QR-Code für einen einzelnen Spotify- oder Apple-Music-Titel.'
-            : 'Use a FlipBeat test card or a QR code for one Spotify or Apple Music track.',
+            ? 'Nutze eine unterstützte FlipBeat-Testkarte oder einen QR-Code für einen einzelnen Spotify- oder Apple-Music-Titel.'
+            : 'Use a supported FlipBeat test card or a QR code for one Spotify or Apple Music track.',
         Icons.layers_clear_outlined,
       ),
       Step.mismatch => (

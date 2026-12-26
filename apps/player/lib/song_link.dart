@@ -62,20 +62,3 @@ enum MusicService {
 }
 
 typedef SongLink = ({MusicService service, Uri destination});
-
-const sharedCardHeader = 'FLIPBEAT-POC';
-
-List<SongLink>? readCardLinks(String code) {
-  if (!code.startsWith('$sharedCardHeader\n')) {
-    final link = readSongLink(code);
-    return link == null ? null : [link];
-  }
-  final lines = code.split('\n');
-  if (lines.length != 3) return null;
-  final first = readSongLink(lines[1]);
-  final second = readSongLink(lines[2]);
-  if (first == null || second == null || first.service == second.service) {
-    return null;
-  }
-  return [first, second];
-}

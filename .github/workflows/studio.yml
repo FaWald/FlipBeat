@@ -2,10 +2,10 @@ name: Studio checks and artifacts
 
 on:
   pull_request:
-    paths: ['apps/studio/**', '.github/workflows/studio.yml', 'LICENSE']
+    paths: ['apps/studio/**', 'shared/card-codes/**', '.github/workflows/studio.yml', 'LICENSE']
   push:
     branches: [main]
-    paths: ['apps/studio/**', '.github/workflows/studio.yml', 'LICENSE']
+    paths: ['apps/studio/**', 'shared/card-codes/**', '.github/workflows/studio.yml', 'LICENSE']
 
 permissions:
   contents: read

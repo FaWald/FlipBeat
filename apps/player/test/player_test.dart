@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:flipbeat_player/player.dart';
 import 'package:flipbeat_player/game.dart' show CountdownCue, PlayCue;
@@ -55,6 +57,46 @@ Future<void> roundTrip(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('shared draft QR examples open only the approved track', (
+    tester,
+  ) async {
+    final examples = jsonDecode(
+      File('../../shared/card-codes/draft-v1.json').readAsStringSync(),
+    ) as Map<String, dynamic>;
+    final phone = Phone();
+    await tester.pumpWidget(phone.app());
+    for (final service in MusicService.values) {
+      await tap(tester, service.label);
+      await tap(tester, 'Start game');
+      for (final payload in examples['invalid'] as List<dynamic>) {
+        final before = phone.requests.length;
+        phone.frame([payload as String]);
+        await tester.pump();
+        expect(find.text('Unsupported card'), findsOneWidget, reason: payload);
+        expect(phone.requests, hasLength(before));
+        await tap(tester, 'Next card');
+      }
+      for (final example in examples['valid'] as List<dynamic>) {
+        final before = phone.requests.length;
+        final expected = example['destinations'][service.name] as String?;
+        phone.frame([example['payload'] as String]);
+        await tester.pump();
+        if (expected == null) {
+          expect(find.text('No link for this service'), findsOneWidget);
+          expect(phone.requests, hasLength(before));
+        } else {
+          await tap(tester, 'Start countdown');
+          await tester.pump(const Duration(seconds: 2));
+          await roundTrip(tester);
+          expect(phone.requests.skip(before), [Uri.parse(expected)]);
+          expect(find.text('Camera preview'), findsNothing);
+        }
+        await tap(tester, 'Next card');
+      }
+      await tap(tester, 'End game');
+    }
+  });
+
   testWidgets(
     'optional haptic cues follow countdown attempts without affecting handoff',
     (tester) async {

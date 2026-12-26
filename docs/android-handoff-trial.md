@@ -29,4 +29,6 @@ Start a separate game for each service. For each service, alternate its single-s
 | Failed or unconfirmed handoff | Neutral message, no retry, **Next card** works; label a simulated check as such | Pending |
 | Optional haptic cues (#24) | When enabled, distinguish the start cue from the cancel cue. Put the phone down and check that the start cue itself does not cancel it. Disable cues in Player and with system settings; verify the turn still works. | Pending |
 
-Attach the completed results to [#7](https://github.com/FaWald/FlipBeat/issues/7) without retaining camera images. A person must confirm both ten-trial streaks and all mandatory physical checks before proceeding to [#8](https://github.com/FaWald/FlipBeat/issues/8).
+Attach the completed results to [#7](https://github.com/FaWald/FlipBeat/issues/7) without retaining camera images. A person must confirm both ten-trial streaks and all mandatory physical checks before finalizing the printed encoding in [#8](https://github.com/FaWald/FlipBeat/issues/8).
+
+The [draft QR print trial](card-qr-draft.md) can be run on the same Android phone. Record draft-card results separately from the proof-of-concept fixtures.

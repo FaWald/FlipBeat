@@ -2,10 +2,10 @@ name: Player Android checks and builds
 
 on:
   pull_request:
-    paths: ['apps/player/**', '.github/workflows/player-android.yml', 'LICENSE']
+    paths: ['apps/player/**', 'shared/card-codes/**', '.github/workflows/player-android.yml', 'LICENSE']
   push:
     branches: [main]
-    paths: ['apps/player/**', '.github/workflows/player-android.yml', 'LICENSE']
+    paths: ['apps/player/**', 'shared/card-codes/**', '.github/workflows/player-android.yml', 'LICENSE']
   workflow_dispatch:
     inputs:
       signed_release:

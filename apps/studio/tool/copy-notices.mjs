@@ -23,3 +23,8 @@ for (const name of bundledPackages) {
     await copyFile(join(source, file), join(destination, file))
   }
 }
+
+// The npm tarball omits the license file from the upstream repository.
+const qrNotices = join('dist', 'third-party-notices', 'qrcode-generator')
+await mkdir(qrNotices, { recursive: true })
+await copyFile('tool/notices/qrcode-generator-LICENSE', join(qrNotices, 'LICENSE'))

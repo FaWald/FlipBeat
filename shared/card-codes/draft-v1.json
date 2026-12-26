@@ -1,0 +1,42 @@
+{
+  "valid": [
+    {
+      "name": "Spotify only",
+      "payload": "FLIPBEAT-DRAFT-1|S:0123456789abcdEFGHIJKL",
+      "links": ["https://open.spotify.com/intl-de/track/0123456789abcdEFGHIJKL?si=share"],
+      "destinations": {"spotify": "https://open.spotify.com/track/0123456789abcdEFGHIJKL"}
+    },
+    {
+      "name": "Apple Music only",
+      "payload": "FLIPBEAT-DRAFT-1|A:at:9876",
+      "links": ["https://music.apple.com/at/song/example/9876"],
+      "destinations": {"appleMusic": "https://music.apple.com/at/song/9876"}
+    },
+    {
+      "name": "One recording on both services",
+      "payload": "FLIPBEAT-DRAFT-1|S:0123456789abcdEFGHIJKL|A:us:9876",
+      "links": ["https://music.apple.com/us/album/example/1234?i=9876", "https://open.spotify.com/track/0123456789abcdEFGHIJKL"],
+      "destinations": {
+        "spotify": "https://open.spotify.com/track/0123456789abcdEFGHIJKL",
+        "appleMusic": "https://music.apple.com/us/song/9876"
+      }
+    }
+  ],
+  "invalid": [
+    "FLIPBEAT-DRAFT-1",
+    "FLIPBEAT-DRAFT-2|S:0123456789abcdEFGHIJKL",
+    "FLIPBEAT-V1|S:0123456789abcdEFGHIJKL",
+    "FLIPBEAT-DRAFT-1|S:0123",
+    "FLIPBEAT-DRAFT-1|A:us:9876\n",
+    "FLIPBEAT-DRAFT-1|A:us:98%37",
+    "FLIPBEAT-DRAFT-1|A:US:9876",
+    "FLIPBEAT-DRAFT-1|A:us:1234567890123456789012345",
+    "FLIPBEAT-DRAFT-1|X:9876",
+    "FLIPBEAT-DRAFT-1|S:https://open.spotify.com/track/0123456789abcdEFGHIJKL",
+    "FLIPBEAT-DRAFT-1|A:us:9876|S:0123456789abcdEFGHIJKL",
+    "FLIPBEAT-DRAFT-1|A:us:9876|A:at:9876",
+    "FLIPBEAT-DRAFT-1|S:0123456789abcdEFGHIJKL|S:zzzzzzzzzzzzzzzzzzzzzz",
+    "FLIPBEAT-DRAFT-1|S:0123456789abcdEFGHIJKL|",
+    "FLIPBEAT-DRAFT-1|A:us:9876?i=1234"
+  ]
+}
