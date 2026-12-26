@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+import { TextReader, Uint8ArrayWriter, ZipWriter } from '@zip.js/zip.js'
 
 const spotify = 'https://open.spotify.com/track/0123456789abcdefghijAB'
 const apple = 'https://music.apple.com/at/album/example/123?i=456'
@@ -43,22 +45,24 @@ test('check both target services and keep explicitly excluded cards editable', a
 test('identify all 20 cards without Apple Music in a 300-card edition', async ({ page }) => {
   test.setTimeout(60_000)
   await page.goto('/')
-  await page.getByRole('button', { name: 'Import CSV' }).click()
-  const rows = Array.from({ length: 300 }, (_, index) =>
-    `Track ${index + 1},Artist,1984,https://music.apple.com/at/song/example/${index + 1}`,
-  )
-  for (let index = 280; index < rows.length; index += 1) {
-    rows[index] = `Track ${index + 1},Artist,1984,${spotify}`
+  const cards = Array.from({ length: 300 }, (_, index) => ({
+    id: randomUUID(), title: `Track ${index + 1}`, artist: 'Artist', releaseYear: '1984',
+    songLink: index < 280 ? `https://music.apple.com/at/song/example/${index + 1}` : spotify,
+    additionalLink: '', sameRecording: false, needsLinkReview: false, draft: false,
+  }))
+  const backup = new ZipWriter(new Uint8ArrayWriter(), { level: 0 })
+  for (const [path, value] of Object.entries({
+    'manifest.json': { schemaVersion: 1, editionId: randomUUID(), name: 'Volume I' },
+    'tracks.json': cards,
+    'templates/layout.json': { layout: 'record', colors: 'electric', font: 'display' },
+    'print/settings.json': { targets: ['appleMusic'], excludedCards: [] },
+  })) {
+    await backup.add(path, new TextReader(JSON.stringify(value)))
   }
-  await page.getByLabel('CSV file').setInputFiles({
-    name: 'music.csv', mimeType: 'text/csv',
-    buffer: Buffer.from(['title,artist,releaseYear,songLink', ...rows].join('\n')),
+  await page.getByLabel('Restore .flipbeat backup').setInputFiles({
+    name: 'volume.flipbeat', mimeType: 'application/zip', buffer: Buffer.from(await backup.close()),
   })
-  await page.getByLabel('Edition name').fill('Volume I')
-  await page.getByRole('button', { name: 'Save reviewed cards' }).click()
   await page.getByRole('button', { name: 'Print review' }).click()
-  await page.getByRole('checkbox', { name: 'Apple Music' }).check()
-  await page.getByRole('checkbox', { name: 'Spotify' }).uncheck()
   await expect(page.getByText('Apple Music: 280 / 300')).toBeVisible()
   await expect(page.getByText('Printing blocked')).toBeVisible()
   await expect(page.getByText('Missing target links: Apple Music')).toHaveCount(20)
