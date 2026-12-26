@@ -43,7 +43,7 @@ test('review corrections and duplicates without dropping drafts or exporting for
   await expect(page.getByRole('heading', { name: /Create your first edition/ })).toBeVisible()
 })
 
-test('save 300 reviewed rows in order and compare a new import with the existing edition', async ({ page }) => {
+test('save and restore 300 reviewed cards in order without changing the original', async ({ page, browser }) => {
   const external: string[] = []
   await page.route('**/*', route => {
     const url = route.request().url()
@@ -56,8 +56,13 @@ test('save 300 reviewed rows in order and compare a new import with the existing
   const tracks = Array.from({ length: 300 }, (_, index) =>
     `Track ${index + 1},Artist,1984,https://open.spotify.com/track/${String(index).padStart(22, '0')}`,
   )
-  await upload(page, [header, ...tracks].join('\r\n'))
-  await expect(page.getByText('Included rows: 300 / 300')).toBeVisible()
+  await upload(page, [header, 'Track 1,Artist,,', tracks[0], ...tracks.slice(1)].join('\r\n'))
+  await expect(page.getByText('Included rows: 300 / 301')).toBeVisible()
+  await page.getByLabel('Release year · row 2', { exact: true }).fill('1984')
+  await page.getByLabel('Song link · row 2', { exact: true }).fill(tracks[0].split(',')[3])
+  await expect(page.getByRole('row', { name: /^2 / }).getByText('Duplicate song link')).toBeVisible()
+  await page.getByLabel('Include row 3', { exact: true }).uncheck()
+  await page.getByLabel('Include row 2', { exact: true }).check()
   await page.getByLabel('Edition name').fill('Compilation')
   await page.getByRole('button', { name: 'Save reviewed cards' }).click()
   await expect(page.getByRole('heading', { name: 'Cards · 300' })).toBeVisible()
@@ -66,9 +71,37 @@ test('save 300 reviewed rows in order and compare a new import with the existing
   await page.getByRole('button', { name: /Compilation/ }).click()
   const cards = page.getByRole('listitem')
   await expect(cards).toHaveCount(300)
-  await expect(cards.getByRole('button')).toHaveText(
-    tracks.map((_, index) => new RegExp(`^${String(index + 1).padStart(2, '0')}\\s*Track ${index + 1}\\s*Artist$`)),
-  )
+  const titles = tracks.map((_, index) => new RegExp(`^${String(index + 1).padStart(2, '0')}\\s*Track ${index + 1}\\s*Artist$`))
+  await expect(cards.getByRole('button')).toHaveText(titles)
+  await page.getByLabel('Card colors').selectOption('dusk')
+  await expect(page.getByText('Saved locally')).toBeVisible()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download .flipbeat backup' }).click()
+  const archive = await readFile(await (await download).path())
+
+  const clean = await browser.newContext({ locale: 'en-US' })
+  try {
+    const restored = await clean.newPage()
+    await restored.goto('/')
+    await restored.getByLabel('Restore .flipbeat backup').setInputFiles({
+      name: 'compilation.flipbeat', mimeType: 'application/zip', buffer: archive,
+    })
+    await expect(restored.getByRole('listitem').getByRole('button')).toHaveText(titles)
+    await expect(restored.getByLabel('Card colors')).toHaveValue('dusk')
+    await restored.getByRole('listitem').last().getByRole('button').click()
+    await expect(restored.getByLabel('Song link', { exact: true })).toHaveValue(tracks[299].split(',')[3])
+    await restored.getByRole('button', { name: 'Print review' }).click()
+    await expect(restored.getByText('Spotify: 300 / 300')).toBeVisible()
+    await expect(restored.getByText('Ready for printing')).toBeVisible()
+  } finally {
+    await clean.close()
+  }
+
+  await page.getByRole('button', { name: 'All editions' }).click()
+  await page.getByRole('article', { name: 'Compilation', exact: true }).getByRole('button', { name: 'Duplicate edition' }).click()
+  await page.getByRole('article', { name: 'Compilation (copy)', exact: true }).getByRole('button', { name: /Compilation/ }).click()
+  await page.getByLabel('Title').fill('Changed in the copy')
+  await expect(page.getByText('Saved locally')).toBeVisible()
   await page.getByRole('button', { name: 'All editions' }).click()
   await page.getByRole('button', { name: 'Import CSV' }).click()
   await upload(page, `${header}\n${tracks[0]}\nIncomplete,Artist,,`)
@@ -81,8 +114,9 @@ test('save 300 reviewed rows in order and compare a new import with the existing
   await expect(page.getByRole('heading', { name: 'Cards · 1' })).toBeVisible()
   await expect(cards.last()).toContainText('Draft')
   await page.getByRole('button', { name: 'All editions' }).click()
-  await page.getByRole('button', { name: /Compilation/ }).click()
+  await page.getByRole('article', { name: 'Compilation', exact: true }).getByRole('button', { name: /Compilation/ }).click()
   await expect(page.getByRole('heading', { name: 'Cards · 300' })).toBeVisible()
+  await expect(cards.getByRole('button')).toHaveText(titles)
   expect(external).toEqual([])
 })
 
