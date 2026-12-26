@@ -19,6 +19,8 @@ export interface Edition {
   design?: CardDesign
   targets?: MusicService[]
   excludedCards?: string[]
+  logo?: Blob
+  printSettings?: PrintSettings
 }
 
 export interface CardDesign {
@@ -28,6 +30,24 @@ export interface CardDesign {
 }
 
 export const defaultDesign: CardDesign = { layout: 'record', colors: 'electric', font: 'display' }
+
+export interface PrintSettings {
+  paperWidthMm: number
+  paperHeightMm: number
+  cardWidthMm: number
+  cardHeightMm: number
+  marginMm: number
+  gapMm: number
+  bleedMm: number
+  cropMarks: boolean
+  binding: 'longEdge' | 'shortEdge'
+  output: 'combined' | 'individual'
+}
+
+export const defaultPrintSettings: PrintSettings = {
+  paperWidthMm: 210, paperHeightMm: 297, cardWidthMm: 65, cardHeightMm: 65,
+  marginMm: 10, gapMm: 2, bleedMm: 0, cropMarks: false, binding: 'longEdge', output: 'combined',
+}
 
 export function newEdition(name: string, cards: Card[] = []): Edition {
   return { id: crypto.randomUUID(), name, cards, updatedAt: Date.now() }

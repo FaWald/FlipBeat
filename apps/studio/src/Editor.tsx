@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowLeft, Disc3, Plus } from 'lucide-react'
 import { useText } from './language'
 import { copyCard, newCard, reviewCard, type Card, type Edition } from './model'
@@ -7,6 +7,7 @@ import { CardIssues } from './CardIssues'
 import { PrintReview } from './PrintReview'
 import { readSongLink } from './songLinks'
 import { BackupDownload } from './EditionBackup'
+import { readEditionLogo } from './editionLogo'
 
 interface EditorProps {
   edition: Edition
@@ -20,7 +21,20 @@ export function Editor({ edition, editions, save, close }: EditorProps) {
   const t = useText()
   const [selected, select] = useState(cards[0]?.id)
   const [printing, setPrinting] = useState(false)
+  const printButton = useRef<HTMLButtonElement>(null)
+  const focusOnReturn = useRef<'card' | 'button' | null>(null)
+  const [logoProblem, setLogoProblem] = useState(false)
+  const latestEdition = useRef(edition)
+  const logoRequest = useRef(0)
   const card = cards.find(item => item.id === selected) ?? cards[0]
+
+  useLayoutEffect(() => { latestEdition.current = edition }, [edition])
+  useLayoutEffect(() => () => { logoRequest.current += 1 }, [])
+
+  useLayoutEffect(() => {
+    if (!printing && focusOnReturn.current === 'button') printButton.current?.focus()
+    if (!printing) focusOnReturn.current = null
+  }, [printing])
 
   function appendCard(created: Card) {
     save({ ...edition, cards: [...cards, created] })
@@ -31,8 +45,9 @@ export function Editor({ edition, editions, save, close }: EditorProps) {
     save({ ...edition, cards: cards.map(item => item.id === updated.id ? updated : item) })
   }
 
-  if (printing) return <PrintReview edition={edition} save={save} close={() => setPrinting(false)}
-    edit={id => { select(id); setPrinting(false) }} />
+  if (printing) return <PrintReview edition={edition} save={save}
+    close={() => { focusOnReturn.current = 'button'; setPrinting(false) }}
+    edit={id => { focusOnReturn.current = 'card'; select(id); setPrinting(false) }} />
 
   return (
     <main className="wrap">
@@ -40,10 +55,30 @@ export function Editor({ edition, editions, save, close }: EditorProps) {
       <div className="row">
         <h1>{edition.name}</h1>
         <div className="item-actions">
-          <button onClick={() => setPrinting(true)}>{t.printReview}</button>
+          <button ref={printButton} onClick={() => setPrinting(true)}>{t.printReview}</button>
           <BackupDownload edition={edition} />
           <button className="primary" onClick={() => appendCard(newCard())}><Plus />{t.add}</button>
         </div>
+      </div>
+      <div className="item-actions edition-art">
+        <label>{t.logoUpload}
+          <input type="file" accept="image/png,.png" onChange={async event => {
+            const file = event.currentTarget.files?.[0]
+            event.currentTarget.value = ''
+            if (!file) return
+            const request = ++logoRequest.current
+            const logo = await readEditionLogo(file)
+            if (request !== logoRequest.current) return
+            setLogoProblem(!logo)
+            if (logo) save({ ...latestEdition.current, logo })
+          }} />
+        </label>
+        {edition.logo && <button onClick={() => {
+          logoRequest.current += 1
+          save({ ...edition, logo: undefined })
+          setLogoProblem(false)
+        }}>{t.logoRemove}</button>}
+        {logoProblem && <p role="alert" className="issues">{t.logoInvalid}</p>}
       </div>
       {!cards.length ? <section className="empty panel">
         <Disc3 /><h2>{t.empty}</h2><p>{t.guidance}</p>
@@ -63,6 +98,7 @@ export function Editor({ edition, editions, save, close }: EditorProps) {
       </ol>
       </aside>
       {card && <CardEditor key={card.id} card={card} update={updateCard} edition={edition} save={save}
+        focusTitle={focusOnReturn.current === 'card'}
         destinations={editions.filter(item => item.id !== edition.id)}
         duplicate={() => appendCard(copyCard(card))}
         remove={() => {
@@ -79,7 +115,7 @@ export function Editor({ edition, editions, save, close }: EditorProps) {
   )
 }
 
-function CardEditor({ card, update, edition, save, destinations, duplicate, remove }: {
+function CardEditor({ card, update, edition, save, destinations, duplicate, remove, focusTitle }: {
   card: Card
   update: (card: Card) => void
   edition: Edition
@@ -87,6 +123,7 @@ function CardEditor({ card, update, edition, save, destinations, duplicate, remo
   destinations: Edition[]
   duplicate: () => void
   remove: () => void
+  focusTitle: boolean
 }) {
   const { draft, sources } = reviewCard(card)
   const t = useText()
@@ -109,7 +146,7 @@ function CardEditor({ card, update, edition, save, destinations, duplicate, remo
     <section className="panel details">
       <div>
       <div className="row"><h2>{t.card}</h2><em className={draft ? '' : 'complete'}>{draft ? t.draft : t.complete}</em></div>
-      <label>{t.title}<input value={card.title} onChange={event => update({ ...card, title: event.target.value })} /></label>
+      <label>{t.title}<input autoFocus={focusTitle} value={card.title} onChange={event => update({ ...card, title: event.target.value })} /></label>
       <label>{t.artist}<input value={card.artist} onChange={event => update({ ...card, artist: event.target.value })} /></label>
       <label>{t.releaseYear}<input aria-describedby="hint" inputMode="numeric" value={card.releaseYear} onChange={event => update({ ...card, releaseYear: event.target.value })} /></label>
       <small id="hint">{t.yearHint}</small>
@@ -144,7 +181,7 @@ function CardEditor({ card, update, edition, save, destinations, duplicate, remo
         </div>
       </>}
       </div>
-      <CardPreview card={card} draft={draft} design={edition.design}
+      <CardPreview card={card} draft={draft} design={edition.design} logo={edition.logo}
         save={design => save({ ...edition, design })} />
     </section>
   )

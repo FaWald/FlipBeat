@@ -1,12 +1,14 @@
 import type { FileEntry } from '@zip.js/zip.js'
-import { defaultDesign, reviewCard, reviewPrint, type Card, type CardDesign, type Edition } from './model'
+import { defaultDesign, defaultPrintSettings, reviewCard, reviewPrint, type Card, type CardDesign, type Edition, type PrintSettings } from './model'
 import { readSongLink, services, type MusicService } from './songLinks'
+import { readEditionLogo } from './editionLogo'
 
 const manifestPath = 'manifest.json'
 const tracksPath = 'tracks.json'
 const layoutPath = 'templates/layout.json'
 const printPath = 'print/settings.json'
-const paths = new Set([manifestPath, tracksPath, layoutPath, printPath])
+const logoPath = 'assets/logo.png'
+const paths = new Set([manifestPath, tracksPath, layoutPath, printPath, logoPath])
 const maxBytes = 4 * 1024 * 1024
 const maxCards = 10_000
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
@@ -52,16 +54,17 @@ export async function makeBackup(edition: Edition) {
   const entries = [
     [manifestPath, { schemaVersion: 1, editionId: edition.id, name: edition.name }],
     [tracksPath, edition.cards.map(versionedCard)],
-    [layoutPath, edition.design ?? defaultDesign],
-    [printPath, { targets, excludedCards: edition.excludedCards ?? [] }],
+    [layoutPath, { ...edition.design ?? defaultDesign, logo: edition.logo ? logoPath : undefined }],
+    [printPath, { targets, excludedCards: edition.excludedCards ?? [], ...edition.printSettings ?? defaultPrintSettings }],
   ] as const
   const data = entries.map(([path, value]) => [path, JSON.stringify(value)] as const)
   const payload = new Blob(data.map(([, text]) => text))
-  if (payload.size > maxBytes) throw new BackupError('backupSize')
-  const { BlobWriter, TextReader, ZipWriter } = await import('@zip.js/zip.js')
+  if (payload.size + (edition.logo?.size ?? 0) > maxBytes) throw new BackupError('backupSize')
+  const { BlobWriter, BlobReader, TextReader, ZipWriter } = await import('@zip.js/zip.js')
   // Version 1 archives are stored without compression and contain only these JSON files.
   const writer = new ZipWriter(new BlobWriter('application/zip'), { level: 0, useWebWorkers: false })
   for (const [path, text] of data) await writer.add(path, new TextReader(text))
+  if (edition.logo) await writer.add(logoPath, new BlobReader(edition.logo))
   const archive = await writer.close()
   if (archive.size > maxBytes) throw new BackupError('backupSize')
   return archive
@@ -76,8 +79,12 @@ function validateCard(value: unknown): Card {
   assert(!songLink || readSongLink(songLink)?.url === songLink)
   assert(!additionalLink || readSongLink(additionalLink)?.url === additionalLink)
   const card = { id, title, artist, releaseYear, songLink, additionalLink, sameRecording, needsLinkReview }
-  const review = reviewCard(card)
-  assert(review.draft === draft && (!sameRecording || review.sources.size === 2))
+  assert(typeof draft === 'boolean')
+  if (sameRecording) {
+    const first = readSongLink(songLink)
+    const second = readSongLink(additionalLink)
+    assert(first && second && first.service !== second.service)
+  }
   return card
 }
 
@@ -89,9 +96,26 @@ function validateDesign(value: unknown): CardDesign {
   return { layout, colors, font }
 }
 
+function validatePrint(options: Record<string, unknown>): PrintSettings {
+  const { paperWidthMm, paperHeightMm, cardWidthMm, cardHeightMm, marginMm, gapMm, bleedMm, cropMarks, binding, output } = options
+  function dimension(value: unknown, min: number, max: number): asserts value is number {
+    assert(typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max)
+  }
+  dimension(paperWidthMm, 1, 2000)
+  dimension(paperHeightMm, 1, 2000)
+  dimension(cardWidthMm, 1, 2000)
+  dimension(cardHeightMm, 1, 2000)
+  dimension(marginMm, 0, 2000)
+  dimension(gapMm, 0, 2000)
+  dimension(bleedMm, 0, 5)
+  assert(typeof cropMarks === 'boolean' && (binding === 'longEdge' || binding === 'shortEdge'))
+  assert(output === 'combined' || output === 'individual')
+  return { paperWidthMm, paperHeightMm, cardWidthMm, cardHeightMm, marginMm, gapMm, bleedMm, cropMarks, binding, output }
+}
+
 export async function restoreBackup(file: Blob): Promise<Edition> {
   if (file.size > maxBytes) throw new BackupError('backupSize')
-  const { BlobReader, Uint8ArrayWriter, ZipReader } = await import('@zip.js/zip.js')
+  const { BlobReader, BlobWriter, Uint8ArrayWriter, ZipReader } = await import('@zip.js/zip.js')
   const reader = new ZipReader(new BlobReader(file), options)
   try {
     const files = new Map<string, FileEntry>()
@@ -117,12 +141,23 @@ export async function restoreBackup(file: Blob): Promise<Edition> {
     const cards = values.map(validateCard)
     const identities = new Set(cards.map(card => card.id))
     assert(identities.size === cards.length)
-    const design = validateDesign(await read(layoutPath))
-    const { targets, excludedCards } = object(await read(printPath))
+    const layout = object(await read(layoutPath))
+    const design = validateDesign(layout)
+    let logo: Blob | undefined
+    const asset = files.get(logoPath)
+    if (asset) {
+      assert(layout.logo === logoPath && asset.uncompressedSize <= 256 * 1024)
+      const png = await asset.getData(new BlobWriter('image/png'), options)
+      logo = await readEditionLogo(png)
+      assert(logo)
+    } else assert(layout.logo === undefined)
+    const print = object(await read(printPath))
+    const { targets, excludedCards } = print
+    const printSettings = print.paperWidthMm === undefined ? defaultPrintSettings : validatePrint(print)
     assert(strings<MusicService>(targets, services) && targets.length > 0 && new Set(targets).size === targets.length)
     assert(strings(excludedCards) && new Set(excludedCards).size === excludedCards.length)
     assert(excludedCards.every(id => identities.has(id)))
-    return { id: editionId, name, cards, design, targets, excludedCards, updatedAt: Date.now() }
+    return { id: editionId, name, cards, design, targets, excludedCards, logo, printSettings, updatedAt: Date.now() }
   } catch (error) {
     if (error instanceof BackupError) throw error
     throw new BackupError('backupInvalid')

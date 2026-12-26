@@ -1,17 +1,25 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AudioLines, Disc3 } from 'lucide-react'
 import { defaultDesign, type Card, type CardDesign } from './model'
 import { useText } from './language'
 
-export function CardPreview({ card, draft, design = defaultDesign, save }: {
+export function CardPreview({ card, draft, design = defaultDesign, save, logo }: {
   card: Card
   draft: boolean
   design?: CardDesign
   save: (design: CardDesign) => void
+  logo?: Blob
 }) {
   const t = useText()
   const answer = useRef<HTMLDivElement>(null)
   const [clipped, setClipped] = useState(false)
+  const [logoUrl, setLogoUrl] = useState<string>()
+
+  useEffect(() => {
+    const url = logo ? URL.createObjectURL(logo) : undefined
+    setLogoUrl(url)
+    return () => { if (url) URL.revokeObjectURL(url) }
+  }, [logo])
 
   useLayoutEffect(() => {
     const text = answer.current!.querySelectorAll('span')
@@ -52,7 +60,7 @@ export function CardPreview({ card, draft, design = defaultDesign, save }: {
       <div className={`card-faces ${design.layout} ${design.colors} ${design.font}`}>
         <figure aria-label={t.scannable}>
           <div className="scannable">
-            <AudioLines aria-hidden="true" />
+            {logoUrl ? <img src={logoUrl} alt={t.logo} /> : <AudioLines aria-hidden="true" />}
             <div className="qr-space">{t.qrPreview}</div>
             <strong>FlipBeat</strong>
           </div>

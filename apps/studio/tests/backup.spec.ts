@@ -20,6 +20,18 @@ test('download, restore and keep an editable backup independent', async ({ page,
   await page.getByLabel('Additional link').fill('https://music.apple.com/at/song/example/456')
   await page.getByRole('checkbox', { name: 'Both links point to the same recording' }).check()
   await page.getByLabel('Card colors').selectOption({ label: 'Dusk' })
+  const png = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = canvas.height = 8
+    const paint = canvas.getContext('2d')!
+    paint.fillStyle = '#ffee33'
+    paint.fillRect(0, 0, 8, 8)
+    return canvas.toDataURL('image/png').split(',')[1]
+  })
+  await page.getByLabel('Shareable PNG logo').setInputFiles({
+    name: 'mark.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64'),
+  })
+  await expect(page.getByRole('img', { name: 'Edition logo' })).toBeVisible()
   await page.getByRole('button', { name: 'Add card' }).click()
   await page.getByLabel('Title').fill('Draft')
   await page.getByRole('button', { name: 'Print review' }).click()
@@ -42,8 +54,11 @@ test('download, restore and keep an editable backup independent', async ({ page,
     await expect(restored.getByRole('heading', { name: 'Midnight' })).toBeVisible()
     await expect(restored.getByLabel('Title')).toHaveValue('Été')
     await expect(restored.getByLabel('Card colors')).toHaveValue('dusk')
+    await expect(restored.getByRole('figure', { name: 'Scannable side' })).toHaveCSS('background-color', 'rgb(47, 31, 62)')
+    await expect(restored.getByRole('img', { name: 'Edition logo' })).toBeVisible()
     await restored.getByRole('button', { name: 'Print review' }).click()
     await expect(restored.getByRole('checkbox', { name: 'Apple Music' })).toBeChecked()
+    await expect(restored.getByText('Paper: 210 × 297 mm · Card size: 65 × 65 mm')).toBeVisible()
     await expect(restored.getByRole('checkbox', { name: 'Include Draft' })).not.toBeChecked()
     await expect(restored.getByText('Ready for printing')).toBeVisible()
     await restored.getByRole('checkbox', { name: 'Include Draft' }).check()
@@ -73,6 +88,11 @@ test('reject malformed, unsupported and oversized backups without changing the l
   await writer.add('manifest.json', new TextReader('{"schemaVersion":2}'))
   await restore(page, Buffer.from(await writer.close()))
   await expect(page.getByRole('alert')).toContainText('Unsupported .flipbeat version')
+  const unexpected = new ZipWriter(new Uint8ArrayWriter(), { level: 0 })
+  await unexpected.add('manifest.json', new TextReader('{"schemaVersion":1}'))
+  await unexpected.add('extra.txt', new TextReader('Unexpected content'))
+  await restore(page, Buffer.from(await unexpected.close()))
+  await expect(page.getByRole('alert')).toContainText('Could not restore')
   await restore(page, Buffer.alloc(4 * 1024 * 1024 + 1))
   await expect(page.getByRole('alert')).toContainText('4 MB')
   await expect(page.getByRole('article')).toHaveCount(1)

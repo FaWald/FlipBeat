@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { ArrowLeft, Download } from 'lucide-react'
 import { csvFields, maxCsvBytes, readCsv, songLinkKey, writeCsv, type CsvRow } from './csv'
 import { CardIssues } from './CardIssues'
-import { newEdition, reviewCard, type Edition } from './model'
+import { newEdition, reviewCard, type Card, type Edition } from './model'
 import { readSongLink } from './songLinks'
 import { downloadFile } from './download'
 import { useText } from './language'
@@ -29,8 +29,10 @@ export function CsvImport({ editions, confirm, close }: {
   const comparison = editions.find(item => item.id === comparisonId)
   const seen = new Map<string, number>()
   for (const card of comparison?.cards ?? []) {
-    const key = songLinkKey(card.songLink)
-    if (key) seen.set(key, 1)
+    for (const url of [card.songLink, card.additionalLink ?? '']) {
+      const key = songLinkKey(url)
+      if (key) seen.set(key, 1)
+    }
   }
   for (const row of rows) {
     const key = songLinkKey(row.card.songLink)
@@ -149,14 +151,20 @@ export function CsvImport({ editions, confirm, close }: {
               <Download />{t.csvDownload}
             </button>
             <button className="primary" disabled={!included.length || blocked || !name.trim()} onClick={() =>
-              confirm(newEdition(name.trim(), included.map(card => ({
-                ...card,
-                songLink: readSongLink(card.songLink)?.url ?? '',
-              }))))
+              confirm(editionFromCsv(name.trim(), included))
             }>{t.csvSave}</button>
           </div>
         </>}
       </section>
     </main>
   )
+}
+
+function editionFromCsv(name: string, cards: Card[]): Edition {
+  const targets = new Set(cards.map(card => readSongLink(card.songLink)?.service).filter(service => service !== undefined))
+  const edition = newEdition(name, cards.map(card => ({
+    ...card,
+    songLink: readSongLink(card.songLink)?.url ?? '',
+  })))
+  return targets.size === 1 ? { ...edition, targets: [...targets] } : edition
 }

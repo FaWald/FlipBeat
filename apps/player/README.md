@@ -27,8 +27,15 @@ for *Cut To The Feeling* by Carly Rae Jepsen, under the project's
 The generator is offline and includes no recording or artwork. Pass another
 permitted Spotify track URL as the first argument to substitute your own card.
 Pass a permitted Apple Music track share URL (including the `i` parameter if
-shared from an album page) to generate `apple-music-card.svg` instead. Use
-synthetic links in automation.
+shared from an album page) to generate `apple-music-card.svg` instead. For
+the same recording as the Spotify example:
+
+```sh
+dart run tool/print_card.dart "https://music.apple.com/us/song/cut-to-the-feeling/1445304939"
+```
+
+Print the Apple Music card at the same scale. Only the share URL is encoded;
+no media is downloaded or embedded. Use synthetic links in automation.
 
 1. Read the spoiler warning, choose one service and approve it with **Start game**. Allow
    camera access. Present the QR, then check that the camera stops.

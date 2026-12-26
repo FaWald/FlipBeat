@@ -52,6 +52,45 @@ Future<void> roundTrip(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('a lost motion stream cannot launch a song at expiry', (
+    tester,
+  ) async {
+    final phone = Phone();
+    await tester.pumpWidget(phone.app());
+    await tap(tester, 'Start game');
+    phone.frame([track]);
+    await tester.pump();
+    final epoch = DateTime.utc(2025);
+    var ms = 0;
+    Future<void> sample(int elapsed) async {
+      ms += elapsed;
+      phone.samples.add((
+        x: 0,
+        y: 0,
+        z: -9.81,
+        timestamp: epoch.add(Duration(milliseconds: ms)),
+      ));
+      await tester.pump(Duration(milliseconds: elapsed));
+    }
+
+    for (var n = 0; n < 4; n++) {
+      await sample(150);
+    }
+    expect(find.text('Card ready'), findsOneWidget);
+    for (var n = 0; n < 7; n++) {
+      await sample(50);
+    }
+    expect(find.text('Get ready'), findsOneWidget);
+    for (var n = 0; n < 38; n++) {
+      await sample(50);
+    }
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(phone.requests, isEmpty);
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(find.text('Card ready'), findsOneWidget);
+    expect(phone.requests, isEmpty);
+  });
+
   testWidgets(
     'camera denial and a failed handoff allow a later successful scan',
     (tester) async {
@@ -186,11 +225,20 @@ void main() {
         await sample(0, -9.81);
       }
       expect(find.text('Get ready'), findsOneWidget);
+      await tap(tester, 'Cancel');
+      for (var n = 0; n < 12; n++) {
+        await sample(0, -9.81);
+      }
+      expect(find.text('Card ready'), findsOneWidget);
+      await sample(0, 9.81);
+      for (var n = 0; n < 7; n++) {
+        await sample(0, -9.81);
+      }
       for (var n = 0; n < 41; n++) {
         await sample(0, -9.81);
       }
       expect(phone.requests, [Uri.parse(track)]);
-      expect(phone.awake, [true, false, true, false]);
+      expect(phone.awake, [true, false, true, false, true, false]);
       expect(phone.samples.hasListener, isFalse);
     },
   );

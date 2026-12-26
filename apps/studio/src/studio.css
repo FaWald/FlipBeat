@@ -99,6 +99,7 @@ input, select { width: 100%; display: block; margin-top: 6px; height: 50px; bord
 .check-option input { width: 18px; height: 18px; margin: 0 }
 .print-review { margin-top: 20px }
 .print-review fieldset { border: 1px solid var(--line); padding: 8px 14px 14px; border-radius: 12px }
+.print-review > p { margin-bottom: 12px }
 .print-review fieldset label { display: inline-flex; margin: 4px 16px 0 0 }
 .print-cards { list-style: none; padding: 0 }
 .print-cards li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto; align-items: start; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line) }
@@ -106,6 +107,9 @@ input, select { width: 100%; display: block; margin-top: 6px; height: 50px; bord
 .print-cards button { padding: 5px 8px; width: auto }
 .backup-restore { max-width: 430px }
 .backup-restore input[type=file] { height: auto; padding: 8px 12px }
+.edition-art { align-items: end }
+.edition-art label { margin: 0 }
+.edition-art input[type=file] { height: auto; padding: 8px 12px }
 .editions span, li span { flex: 1 }
 small { display: block; margin-top: 4px }
 .back { color: var(--blue); margin-bottom: 14px }
@@ -139,6 +143,7 @@ em { font: 700 12px 'DM Sans Variable',sans-serif; background: #fff0d4; color: #
 .stack .answer, .stack .scannable { align-items: start; text-align: left; border: 5cqw solid var(--card-accent) }
 .stack .answer strong { order: -1 }
 .stack .qr-space { align-self: center; text-align: center }
+.scannable img { max-width: 24cqw; height: 12cqw; object-fit: contain }
 figcaption { padding: 6px; background: #f5f4ef }
 .error { position: sticky; top: 0; z-index: 1; background: #ffeadb; color: #8a3011; font-weight: 700; padding: 16px; justify-content: space-between; flex-wrap: wrap }
 @media (max-width: 990px) {

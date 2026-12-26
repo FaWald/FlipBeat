@@ -1,7 +1,8 @@
+import { useEffect, useRef } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { CardIssues } from './CardIssues'
 import { useText } from './language'
-import { reviewPrint, type Edition } from './model'
+import { defaultPrintSettings, reviewPrint, type Edition } from './model'
 import { services, serviceNames } from './songLinks'
 
 export function PrintReview({ edition, save, close, edit }: {
@@ -11,12 +12,16 @@ export function PrintReview({ edition, save, close, edit }: {
   edit: (id: string) => void
 }) {
   const t = useText()
+  const heading = useRef<HTMLHeadingElement>(null)
+  useEffect(() => heading.current?.focus(), [])
   const { targets, selected, cards, ready } = reviewPrint(edition)
+  const { paperWidthMm, paperHeightMm, cardWidthMm, cardHeightMm } = edition.printSettings ?? defaultPrintSettings
   return (
     <main className="wrap">
       <button className="back" onClick={close}><ArrowLeft />{t.backToCards}</button>
-      <h1>{t.printReview} · {edition.name}</h1>
+      <h1 ref={heading} tabIndex={-1}>{t.printReview} · {edition.name}</h1>
       <section className="panel print-review">
+        <p>{t.paperSize}: {paperWidthMm} × {paperHeightMm} mm · {t.cardSize}: {cardWidthMm} × {cardHeightMm} mm</p>
         <fieldset>
           <legend>{t.targets}</legend>
           {services.map(service => {

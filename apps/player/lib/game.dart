@@ -46,12 +46,14 @@ class Game extends ChangeNotifier {
   Duration get delay => Duration(seconds: _delaySeconds);
   bool _foreground = true;
   bool _automatic = false;
+  bool _autoDue = false;
+  bool _needsLift = false;
   StreamSubscription<OrientationSample>? _motion;
   DateTime? _stableSince;
   DateTime? _lastSample;
   Timer? _motionTimeout;
   static const _stability = Duration(milliseconds: 300);
-  static const _maxSampleGap = Duration(milliseconds: 150);
+  static const _maxSampleGap = Duration(milliseconds: 100);
 
   void _show(Step next) {
     _step = next;
@@ -107,6 +109,12 @@ class Game extends ChangeNotifier {
     }
     if (!isFaceDown(sample)) {
       _loseStability();
+      _needsLift = false;
+      return;
+    }
+    if (_needsLift) return;
+    if (_autoDue && _automatic && step == Step.countdown) {
+      unawaited(_open());
       return;
     }
     _stableSince ??= sample.timestamp;
@@ -169,18 +177,27 @@ class Game extends ChangeNotifier {
     _automatic = automatic;
     _show(Step.countdown);
     unawaited(_keepAwake(true));
-    _timer = Timer(delay, _open);
+    _timer = Timer(delay, () {
+      // An automatic attempt needs a fresh face-down sample at expiry.
+      if (automatic) {
+        _autoDue = true;
+      } else {
+        unawaited(_open());
+      }
+    });
   }
 
   void _stopCountdown() {
     if (step != Step.countdown) return;
     _timer?.cancel();
+    _autoDue = false;
     unawaited(_keepAwake(false));
   }
 
   void cancel() {
     if (step != Step.countdown) return;
     _stopCountdown();
+    _needsLift = true;
     _stableSince = null;
     _show(Step.ready);
   }
@@ -225,6 +242,7 @@ class Game extends ChangeNotifier {
     _timer?.cancel();
     _stopCountdown();
     _destination = null;
+    _needsLift = false;
   }
 
   void end() {

@@ -41,6 +41,7 @@ test('check both target services and keep explicitly excluded cards editable', a
 })
 
 test('identify all 20 cards without Apple Music in a 300-card edition', async ({ page }) => {
+  test.setTimeout(60_000)
   await page.goto('/')
   await page.getByRole('button', { name: 'Import CSV' }).click()
   const rows = Array.from({ length: 300 }, (_, index) =>
@@ -65,4 +66,11 @@ test('identify all 20 cards without Apple Music in a 300-card edition', async ({
   await page.getByLabel('Song link', { exact: true }).fill(apple)
   await page.getByRole('button', { name: 'Print review' }).click()
   await expect(page.getByText('Apple Music: 281 / 300')).toBeVisible()
+  for (let index = 281; index < 300; index += 1) {
+    await page.getByRole('button', { name: `Edit Track ${index}`, exact: true }).click()
+    await page.getByLabel('Song link', { exact: true }).fill(`https://music.apple.com/at/song/example/${index}`)
+    await page.getByRole('button', { name: 'Print review' }).click()
+  }
+  await expect(page.getByText('Apple Music: 300 / 300')).toBeVisible()
+  await expect(page.getByText('Ready for printing')).toBeVisible()
 })
