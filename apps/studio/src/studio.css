@@ -86,6 +86,15 @@ input, select { width: 100%; display: block; margin-top: 6px; height: 50px; bord
 .edition-open svg:first-child, .empty svg { width: 60px; height: 60px; padding: 10px; background: var(--lime); border-radius: 14px }
 .item-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px }
 .item-actions button, .editions form button { padding: 7px 10px; border: 1px solid var(--line); font-size: 14px }
+.csv-import > p { margin-top: 10px }
+.csv-count { padding-block: 14px; font-weight: 700 }
+.csv-table { overflow-x: auto }
+.csv-table table { width: 100%; min-width: 760px; border-collapse: collapse; text-align: left }
+.csv-table th, .csv-table td { border-bottom: 1px solid var(--line); padding: 6px; vertical-align: middle }
+.csv-table thead { background: #eeefff }
+.csv-table td:last-child { width: 185px; color: #85430a; font-size: 14px }
+.csv-table textarea { font: inherit; width: 100%; min-width: 86px; border: 1px solid var(--line); border-radius: 6px; padding: 5px }
+.csv-table input[type=checkbox] { width: 20px; height: 20px; margin: auto }
 .editions span, li span { flex: 1 }
 small { display: block; margin-top: 4px }
 .back { color: var(--blue); margin-bottom: 14px }

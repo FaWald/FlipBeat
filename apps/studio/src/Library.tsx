@@ -9,9 +9,10 @@ interface LibraryProps {
   create: (edition: Edition) => void
   save: (edition: Edition) => void
   remove: (id: string) => void
+  importCsv: () => void
 }
 
-export function Library({ editions, open, create, save, remove }: LibraryProps) {
+export function Library({ editions, open, create, save, remove, importCsv }: LibraryProps) {
   const [name, setName] = useState('')
   const [rename, setRename] = useState<{ id: string; name: string }>()
   const t = useText()
@@ -34,7 +35,10 @@ export function Library({ editions, open, create, save, remove }: LibraryProps) 
       {first && <div className="art" aria-hidden="true">
         <div className="sleeve"><div className="vinyl" /><strong>FlipBeat</strong><AudioLines /></div>
       </div>}
-      </section>
+       </section>
+      <div className="item-actions">
+        <button onClick={importCsv}>{t.csvImport}</button>
+      </div>
       <div className="editions">
         {editions.map(edition =>
           <article className="panel" key={edition.id} aria-label={edition.name}>

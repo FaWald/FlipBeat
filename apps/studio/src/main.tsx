@@ -4,6 +4,7 @@ import { CheckCircle2, HardDrive, ShieldCheck } from 'lucide-react'
 import { initialLanguage, LanguageContext, type Language, useText } from './language'
 import { Editor } from './Editor'
 import { Library } from './Library'
+import { CsvImport } from './CsvImport'
 import { useLibrary } from './useLibrary'
 import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/space-grotesk'
@@ -28,6 +29,7 @@ function Studio({ language, changeLanguage }: { language: Language; changeLangua
   const t = useText()
   const { editions, save, remove, saving, problem, deletingConflict, retry, recover } = useLibrary()
   const [active, setActive] = useState<string>()
+  const [importing, setImporting] = useState(false)
   const edition = editions?.find(item => item.id === active)
 
   return (
@@ -51,10 +53,13 @@ function Studio({ language, changeLanguage }: { language: Language; changeLangua
           : <button className="primary" onClick={retry}>{t.retry}</button>}
       </div>}
       {!editions && !problem && <p className="wrap" role="status">{t.loading}</p>}
-      {editions && (edition
+      {editions && (importing
+        ? <CsvImport editions={editions} close={() => setImporting(false)}
+            confirm={item => { save(item); setActive(item.id); setImporting(false) }} />
+        : edition
         ? <Editor key={edition.id} edition={edition} editions={editions} save={save} close={() => setActive(undefined)} />
         : <Library editions={editions} open={item => setActive(item.id)}
-            save={save} remove={remove}
+            save={save} remove={remove} importCsv={() => setImporting(true)}
             create={item => { save(item); setActive(item.id) }} />)}
       <footer className="wrap">
         <ShieldCheck aria-hidden="true" />
