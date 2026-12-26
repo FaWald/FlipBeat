@@ -3,6 +3,7 @@ import { ArrowLeft, Disc3, Plus } from 'lucide-react'
 import { useText } from './language'
 import { copyCard, newCard, reviewCard, type Card, type Edition } from './model'
 import { CardPreview } from './CardPreview'
+import { CardIssues } from './CardIssues'
 
 interface EditorProps {
   edition: Edition
@@ -72,7 +73,7 @@ function CardEditor({ card, update, edition, save, destinations, duplicate, remo
   duplicate: () => void
   remove: () => void
 }) {
-  const { missing, invalidYear, invalidLink, draft } = reviewCard(card)
+  const { draft } = reviewCard(card)
   const t = useText()
   const [destinationId, setDestination] = useState('')
   const [copied, setCopied] = useState(false)
@@ -87,9 +88,7 @@ function CardEditor({ card, update, edition, save, destinations, duplicate, remo
       <small id="hint">{t.yearHint}</small>
       <label>{t.songLink}<input type="url" placeholder="https://" value={card.songLink} onChange={event => update({ ...card, songLink: event.target.value })} /></label>
       <div className="issues" aria-live="polite">
-        {missing.length > 0 && <p>{t.missing}: {missing.map(key => t[key]).join(', ')}</p>}
-        {invalidYear && <p>{t.invalidYear}</p>}
-        {invalidLink && <p>{t.invalidLink}</p>}
+        <CardIssues card={card} />
       </div>
       <div className="item-actions">
         <button onClick={duplicate}>{t.duplicateCard}</button>

@@ -1,16 +1,18 @@
 import { newCard, type Card } from './model'
 
 export const csvFields = ['title', 'artist', 'releaseYear', 'songLink'] as const
-export type CsvProblem = 'csvColumns' | 'csvKind'
+export const maxCsvBytes = 2 * 1024 * 1024
+export type CsvProblem = 'csvColumns' | 'csvKind' | 'csvMalformed'
 export type CsvRow = { record: number; card: Card; include: boolean; checkYear: boolean; problem?: CsvProblem }
 const ownFormat = 'flipbeatCsvVersion'
 const formula = /^(?:[\t\r\n]|\s*[=+\-@＝＋－＠])/
 
 function readRecords(text: string, separator: string) {
-  const rows: string[][] = []
+  const rows: { fields: string[]; record: number; malformed: boolean }[] = []
+  let record = 1
   let fields: string[] = []
   let cell = ''
-  let state: 'plain' | 'quoted' | 'closed' = 'plain'
+  let state: 'plain' | 'quoted' | 'closed' | 'broken' = 'plain'
 
   function finishCell() {
     fields.push(cell)
@@ -18,9 +20,11 @@ function readRecords(text: string, separator: string) {
     state = 'plain'
   }
 
-  function finishRecord() {
+  function finishRecord(malformed: boolean) {
     finishCell()
-    rows.push(fields)
+    if (malformed || fields.some(field => field.trim())) rows.push({ fields, record, malformed })
+    if (rows.length > 10_001) throw new Error('records')
+    record += 1
     fields = []
   }
 
@@ -32,34 +36,35 @@ function readRecords(text: string, separator: string) {
         cell += '"'
         index += 1
       } else state = 'closed'
-    } else if (character === separator) {
-      finishCell()
     } else if (character === '\n' || character === '\r') {
       if (character === '\r' && text[index + 1] === '\n') index += 1
-      finishRecord()
+      finishRecord(state === 'broken')
+    } else if (state === 'broken') {
+      cell += character
+    } else if (character === separator) {
+      finishCell()
     } else if (character === '"' && state === 'plain' && !cell) {
       state = 'quoted'
     } else {
-      if (character === '"' || state === 'closed') throw new Error(String(rows.length + 1))
+      if (character === '"' || state === 'closed') state = 'broken'
       cell += character
     }
   }
 
-  if (state === 'quoted') throw new Error(String(rows.length + 1))
-  if (cell || fields.length || state === 'closed') finishRecord()
+  if (cell || fields.length || state !== 'plain') finishRecord(state === 'quoted' || state === 'broken')
   return rows
 }
 
 export function readCsv(input: string): CsvRow[] {
   const text = input.replace(/^\uFEFF/, '')
-  const firstLine = text.split(/\r\n|\r|\n/, 1)[0]
+  const firstLine = text.trimStart().split(/\r\n|\r|\n/, 1)[0]
   const [header, ...records] = readRecords(text, firstLine.includes(';') && !firstLine.includes(',') ? ';' : ',')
-  const columns = header?.map(field => field.trim()) ?? []
-  if (new Set(columns).size !== columns.length || !csvFields.every(field => columns.includes(field))) {
+  const columns = header?.fields.map(field => field.trim()) ?? []
+  if (header?.malformed || new Set(columns).size !== columns.length || !csvFields.every(field => columns.includes(field))) {
     throw new Error('header')
   }
 
-  return records.map((fields, index) => {
+  return records.map(({ fields, record, malformed }) => {
     const ownRow = fields[columns.indexOf(ownFormat)] === '1'
     function get(key: string) {
       const value = fields[columns.indexOf(key)] ?? ''
@@ -69,10 +74,12 @@ export function readCsv(input: string): CsvRow[] {
 
     const kind = get('kind').trim().toLowerCase()
     const originalYear = get('originalReleaseYear').trim()
-    const problem = fields.length > columns.length ? 'csvColumns'
-      : kind && kind !== 'track' && kind !== 'song' ? 'csvKind' : undefined
+    let problem: CsvProblem | undefined
+    if (malformed) problem = 'csvMalformed'
+    else if (fields.length > columns.length) problem = 'csvColumns'
+    else if (kind && kind !== 'track' && kind !== 'song') problem = 'csvKind'
     return {
-      record: index + 2,
+      record,
       include: !problem,
       checkYear: !ownRow && !originalYear && Boolean(get('releaseYear').trim()),
       problem,
@@ -101,11 +108,12 @@ export function writeCsv(cards: Card[]): string {
 
 export function songLinkKey(link: string): string {
   const value = link.trim()
-  if (!URL.canParse(value)) return value
+  if (!/^https:\/\/\S+$/i.test(value) || !URL.canParse(value)) return ''
   const url = new URL(value)
-  if (url.protocol !== 'https:' || url.username || url.password || url.port) return value
-  if (url.hostname === 'open.spotify.com' && /^\/track\/[a-z\d]{22}\/?$/i.test(url.pathname)) {
-    return `spotify:${url.pathname.split('/')[2]}`
+  if (url.username || url.password || url.port || url.hash) return ''
+  if (url.hostname === 'open.spotify.com') {
+    const track = /^\/(?:intl-[a-z]{2}\/)?track\/([a-z\d]{22})\/?$/i.exec(url.pathname)?.[1]
+    return track ? `spotify:${track}` : ''
   }
   if (url.hostname === 'music.apple.com') {
     const albumSong = /^\/[a-z]{2}\/album\/[^/]+\/\d+\/?$/i.test(url.pathname)
@@ -113,5 +121,5 @@ export function songLinkKey(link: string): string {
     const song = /^\/[a-z]{2}\/song\/[^/]+\/(\d+)\/?$/i.exec(url.pathname)?.[1] ?? albumSong
     if (song && /^\d+$/.test(song)) return `apple:${song}`
   }
-  return value
+  return ''
 }

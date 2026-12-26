@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { ArrowLeft, Download } from 'lucide-react'
-import { csvFields, readCsv, songLinkKey, writeCsv, type CsvRow } from './csv'
-import { newEdition, reviewCard, type Card, type Edition } from './model'
+import { csvFields, maxCsvBytes, readCsv, songLinkKey, writeCsv, type CsvRow } from './csv'
+import { CardIssues } from './CardIssues'
+import { newEdition, reviewCard, type Edition } from './model'
 import { useText } from './language'
 
 const pageSize = 25
@@ -26,11 +27,11 @@ export function CsvImport({ editions, confirm, close }: {
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const [name, setName] = useState('')
-  const [targetId, setTarget] = useState('')
+  const [comparisonId, setComparison] = useState('')
   const [page, setPage] = useState(0)
-  const target = editions.find(item => item.id === targetId)
+  const comparison = editions.find(item => item.id === comparisonId)
   const seen = new Map<string, number>()
-  for (const card of target?.cards ?? []) {
+  for (const card of comparison?.cards ?? []) {
     const key = songLinkKey(card.songLink)
     if (key) seen.set(key, 1)
   }
@@ -39,13 +40,14 @@ export function CsvImport({ editions, confirm, close }: {
     if (key && !row.problem) seen.set(key, (seen.get(key) ?? 0) + 1)
   }
   const included = rows.filter(row => row.include).map(row => row.card)
+  const blocked = included.some(card => card.songLink.trim() && !songLinkKey(card.songLink))
   const pageCount = Math.ceil(rows.length / pageSize)
 
   async function load(file: File) {
     setError('')
     setRows([])
     setPage(0)
-    if (file.size > 2 * 1024 * 1024) {
+    if (file.size > maxCsvBytes) {
       setError(t.csvSize)
       return
     }
@@ -57,8 +59,7 @@ export function CsvImport({ editions, confirm, close }: {
       else setError(t.csvEmpty)
     } catch (failure) {
       const reason = failure instanceof Error ? failure.message : ''
-      setError(reason === 'header' ? t.csvHeader : /^\d+$/.test(reason)
-        ? `${t.csvSyntax}: ${reason}` : t.csvUnreadable)
+      setError(reason === 'header' ? t.csvHeader : reason === 'records' ? t.csvRecords : t.csvUnreadable)
     } finally {
       setLoading(false)
     }
@@ -66,6 +67,16 @@ export function CsvImport({ editions, confirm, close }: {
 
   function update(record: number, patch: Partial<CsvRow>) {
     setRows(current => current.map(row => row.record === record ? { ...row, ...patch } : row))
+  }
+
+  function downloadReviewed() {
+    const text = writeCsv(included)
+    if (new Blob(['\uFEFF', text]).size > maxCsvBytes) {
+      setError(t.csvExportSize)
+      return
+    }
+    setError('')
+    downloadCsv('flipbeat-reviewed.csv', text)
   }
 
   return (
@@ -87,13 +98,13 @@ export function CsvImport({ editions, confirm, close }: {
         {loading && <p role="status">{t.csvLoading}</p>}
         {error && <p className="issues" role="alert">{error}</p>}
         {rows.length > 0 && <>
-          <label>{t.csvTarget}
-            <select value={targetId} onChange={event => setTarget(event.target.value)}>
-              <option value="">{t.csvNewEdition}</option>
+          {editions.length > 0 && <label>{t.csvCompare}
+            <select value={comparisonId} onChange={event => setComparison(event.target.value)}>
+              <option value="">{t.csvNoComparison}</option>
               {editions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
-          </label>
-          {!target && <label>{t.name}<input value={name} onChange={event => setName(event.target.value)} /></label>}
+          </label>}
+          <label>{t.name}<input value={name} onChange={event => setName(event.target.value)} /></label>
           <p className="csv-count" role="status">{t.csvIncluded}: {included.length} / {rows.length}</p>
           <div className="csv-table" tabIndex={0} role="region" aria-label={t.csvPreview}>
             <table>
@@ -106,12 +117,13 @@ export function CsvImport({ editions, confirm, close }: {
               <tbody>{rows.slice(page * pageSize, (page + 1) * pageSize).map(row => {
                 const { card } = row
                 const review = reviewCard(card)
+                const source = songLinkKey(card.songLink)
                 return <tr key={row.record}>
                   <th scope="row">{row.record}</th>
-                  <td><input type="checkbox" aria-label={t.csvInclude} checked={row.include} disabled={Boolean(row.problem)}
+                  <td><input type="checkbox" aria-label={`${t.csvInclude} ${row.record}`} checked={row.include} disabled={Boolean(row.problem)}
                     onChange={event => update(row.record, { include: event.target.checked })} /></td>
                   {csvFields.map(field => <td key={field}>
-                    <textarea aria-label={t[field]} rows={2} value={card[field]} readOnly={Boolean(row.problem)}
+                    <textarea aria-label={`${t[field]} · ${t.csvRow} ${row.record}`} rows={2} value={card[field]} readOnly={Boolean(row.problem)}
                       onChange={event => update(row.record, {
                         card: { ...card, [field]: event.target.value },
                         checkYear: row.checkYear && field !== 'releaseYear',
@@ -119,12 +131,11 @@ export function CsvImport({ editions, confirm, close }: {
                   </td>)}
                   <td>
                     {row.problem ? <p>{t[row.problem]}</p> : <>
-                      {(seen.get(songLinkKey(card.songLink)) ?? 0) > 1 && <p>{t.csvDuplicate}</p>}
+                      {(seen.get(source) ?? 0) > 1 && <p>{t.csvDuplicate}</p>}
+                      {card.songLink.trim() && !source && <p>{t.csvUnsupportedLink}</p>}
                       {review.draft && <p>{t.draft}</p>}
-                      {review.missing.length > 0 && <p>{t.missing}: {review.missing.map(field => t[field]).join(', ')}</p>}
-                      {review.invalidYear && <p>{t.invalidYear}</p>}
+                      <CardIssues card={card} />
                       {row.checkYear && !review.invalidYear && <p>{t.yearHint}</p>}
-                      {review.invalidLink && <p>{t.invalidLink}</p>}
                     </>}
                   </td>
                 </tr>
@@ -136,12 +147,13 @@ export function CsvImport({ editions, confirm, close }: {
             <span>{page + 1} / {pageCount}</span>
             <button disabled={page >= pageCount - 1} onClick={() => setPage(page + 1)}>{t.csvNext}</button>
           </div>}
+          {blocked && <p className="issues" role="status">{t.csvResolveLinks}</p>}
           <div className="item-actions">
-            <button disabled={!included.length} onClick={() => downloadCsv('flipbeat-reviewed.csv', writeCsv(included))}>
+            <button disabled={!included.length || blocked} onClick={downloadReviewed}>
               <Download />{t.csvDownload}
             </button>
-            <button className="primary" disabled={!included.length || (!target && !name.trim())} onClick={() =>
-              confirm(target ? { ...target, cards: [...target.cards, ...included] } : newEdition(name.trim(), included))
+            <button className="primary" disabled={!included.length || blocked || !name.trim()} onClick={() =>
+              confirm(newEdition(name.trim(), included))
             }>{t.csvSave}</button>
           </div>
         </>}
