@@ -1,6 +1,6 @@
 # Android printed-card handoff trial (#7)
 
-**Status:** The project owner reports that Player works on Android. The device, build, per-service streaks and scenario results have not been recorded; formal acceptance of #7 is still pending.
+**Status:** The project owner reports 10 successful Android trials. The phone, OS, build, services, QR cards used and negative-scenario outcomes were not specified. The 10 successes are recorded without assigning them to either service's required streak. Formal acceptance of #7 is pending.
 
 ## Setup
 
