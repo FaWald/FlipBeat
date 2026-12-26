@@ -3,6 +3,7 @@ import { ArrowLeft, Download } from 'lucide-react'
 import { csvFields, maxCsvBytes, readCsv, songLinkKey, writeCsv, type CsvRow } from './csv'
 import { CardIssues } from './CardIssues'
 import { newEdition, reviewCard, type Edition } from './model'
+import { readSongLink } from './songLinks'
 import { useText } from './language'
 
 const pageSize = 25
@@ -132,7 +133,6 @@ export function CsvImport({ editions, confirm, close }: {
                   <td>
                     {row.problem ? <p>{t[row.problem]}</p> : <>
                       {(seen.get(source) ?? 0) > 1 && <p>{t.csvDuplicate}</p>}
-                      {card.songLink.trim() && !source && <p>{t.csvUnsupportedLink}</p>}
                       {review.draft && <p>{t.draft}</p>}
                       <CardIssues card={card} />
                       {row.checkYear && !review.invalidYear && <p>{t.yearHint}</p>}
@@ -153,7 +153,10 @@ export function CsvImport({ editions, confirm, close }: {
               <Download />{t.csvDownload}
             </button>
             <button className="primary" disabled={!included.length || blocked || !name.trim()} onClick={() =>
-              confirm(newEdition(name.trim(), included))
+              confirm(newEdition(name.trim(), included.map(card => ({
+                ...card,
+                songLink: readSongLink(card.songLink)?.url ?? '',
+              }))))
             }>{t.csvSave}</button>
           </div>
         </>}

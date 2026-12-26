@@ -4,6 +4,8 @@ import { useText } from './language'
 import { copyCard, newCard, reviewCard, type Card, type Edition } from './model'
 import { CardPreview } from './CardPreview'
 import { CardIssues } from './CardIssues'
+import { PrintReview } from './PrintReview'
+import { readSongLink } from './songLinks'
 
 interface EditorProps {
   edition: Edition
@@ -16,6 +18,7 @@ export function Editor({ edition, editions, save, close }: EditorProps) {
   const { cards } = edition
   const t = useText()
   const [selected, select] = useState(cards[0]?.id)
+  const [printing, setPrinting] = useState(false)
   const card = cards.find(item => item.id === selected) ?? cards[0]
 
   function appendCard(created: Card) {
@@ -27,12 +30,18 @@ export function Editor({ edition, editions, save, close }: EditorProps) {
     save({ ...edition, cards: cards.map(item => item.id === updated.id ? updated : item) })
   }
 
+  if (printing) return <PrintReview edition={edition} save={save} close={() => setPrinting(false)}
+    edit={id => { select(id); setPrinting(false) }} />
+
   return (
     <main className="wrap">
       <button className="back" onClick={close}><ArrowLeft />{t.all}</button>
       <div className="row">
         <h1>{edition.name}</h1>
-        <button className="primary" onClick={() => appendCard(newCard())}><Plus />{t.add}</button>
+        <div className="item-actions">
+          <button onClick={() => setPrinting(true)}>{t.printReview}</button>
+          <button className="primary" onClick={() => appendCard(newCard())}><Plus />{t.add}</button>
+        </div>
       </div>
       {!cards.length ? <section className="empty panel">
         <Disc3 /><h2>{t.empty}</h2><p>{t.guidance}</p>
@@ -56,7 +65,11 @@ export function Editor({ edition, editions, save, close }: EditorProps) {
         duplicate={() => appendCard(copyCard(card))}
         remove={() => {
           if (window.confirm(`${t.confirmCard}\n${card.title.trim() || t.untitled}`)) {
-            save({ ...edition, cards: cards.filter(item => item.id !== card.id) })
+            save({
+              ...edition,
+              cards: cards.filter(item => item.id !== card.id),
+              excludedCards: edition.excludedCards?.filter(id => id !== card.id),
+            })
           }
         }} />}
       </div>}
@@ -73,11 +86,21 @@ function CardEditor({ card, update, edition, save, destinations, duplicate, remo
   duplicate: () => void
   remove: () => void
 }) {
-  const { draft } = reviewCard(card)
+  const { draft, sources } = reviewCard(card)
   const t = useText()
   const [destinationId, setDestination] = useState('')
   const [copied, setCopied] = useState(false)
   const destination = destinations.find(item => item.id === destinationId)
+  function linkField(field: 'songLink' | 'additionalLink', label: string) {
+    const value = card[field] ?? ''
+    return <label>{label}<input type="url" placeholder="https://" value={value}
+      onChange={event => update({ ...card, [field]: event.target.value, sameRecording: false })}
+      onBlur={() => {
+        const canonical = readSongLink(value)?.url
+        if (canonical && canonical !== value) update({ ...card, [field]: canonical })
+      }} />
+    </label>
+  }
   return (
     <section className="panel details">
       <div>
@@ -86,7 +109,13 @@ function CardEditor({ card, update, edition, save, destinations, duplicate, remo
       <label>{t.artist}<input value={card.artist} onChange={event => update({ ...card, artist: event.target.value })} /></label>
       <label>{t.releaseYear}<input aria-describedby="hint" inputMode="numeric" value={card.releaseYear} onChange={event => update({ ...card, releaseYear: event.target.value })} /></label>
       <small id="hint">{t.yearHint}</small>
-      <label>{t.songLink}<input type="url" placeholder="https://" value={card.songLink} onChange={event => update({ ...card, songLink: event.target.value })} /></label>
+      {linkField('songLink', t.songLink)}
+      {linkField('additionalLink', t.additionalLink)}
+      {sources.size === 2 && <label className="check-option">
+        <input type="checkbox" checked={Boolean(card.sameRecording)}
+          onChange={event => update({ ...card, sameRecording: event.target.checked })} />
+        {t.sameRecording}
+      </label>}
       <div className="issues" aria-live="polite">
         <CardIssues card={card} />
       </div>

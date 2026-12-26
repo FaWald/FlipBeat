@@ -1,4 +1,5 @@
 import { newCard, type Card } from './model'
+import { readSongLink } from './songLinks'
 
 export const csvFields = ['title', 'artist', 'releaseYear', 'songLink'] as const
 export const maxCsvBytes = 2 * 1024 * 1024
@@ -107,19 +108,6 @@ export function writeCsv(cards: Card[]): string {
 }
 
 export function songLinkKey(link: string): string {
-  const value = link.trim()
-  if (!/^https:\/\/\S+$/i.test(value) || !URL.canParse(value)) return ''
-  const url = new URL(value)
-  if (url.username || url.password || url.port || url.hash) return ''
-  if (url.hostname === 'open.spotify.com') {
-    const track = /^\/(?:intl-[a-z]{2}\/)?track\/([a-z\d]{22})\/?$/i.exec(url.pathname)?.[1]
-    return track ? `spotify:${track}` : ''
-  }
-  if (url.hostname === 'music.apple.com') {
-    const albumSong = /^\/[a-z]{2}\/album\/[^/]+\/\d+\/?$/i.test(url.pathname)
-      && url.searchParams.getAll('i').length === 1 ? url.searchParams.get('i') : null
-    const song = /^\/[a-z]{2}\/song\/[^/]+\/(\d+)\/?$/i.exec(url.pathname)?.[1] ?? albumSong
-    if (song && /^\d+$/.test(song)) return `apple:${song}`
-  }
-  return ''
+  const source = readSongLink(link)
+  return source ? `${source.service}:${source.id}` : ''
 }
