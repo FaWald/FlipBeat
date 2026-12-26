@@ -85,8 +85,16 @@ void main() {
       expect(cues, [CountdownCue.started, CountdownCue.cancelled]);
       expect(phone.requests, isEmpty);
 
-      await tap(tester, 'Start countdown');
-      await tester.pump(const Duration(seconds: 2));
+      final epoch = DateTime.utc(2026);
+      for (var sample = 0; sample < 48; sample++) {
+        phone.samples.add((
+          x: 0,
+          y: 0,
+          z: sample == 0 ? 9.81 : -9.81,
+          timestamp: epoch.add(Duration(milliseconds: sample * 50)),
+        ));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
       await roundTrip(tester);
       expect(cues, [
         CountdownCue.started,
