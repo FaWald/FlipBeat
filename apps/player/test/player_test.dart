@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flipbeat_player/player.dart';
+import 'package:flipbeat_player/orientation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -9,6 +10,8 @@ const other = 'https://open.spotify.com/track/zzzzzzzzzzzzzzzzzzzzzz';
 
 class Phone {
   final requests = <Uri>[];
+  final samples = StreamController<OrientationSample>.broadcast(sync: true);
+  final awake = <bool>[];
   Future<bool> Function() dispatch = () async => true;
   late ValueChanged<List<String?>> frame;
 
@@ -21,7 +24,8 @@ class Phone {
       requests.add(destination);
       return dispatch();
     },
-    keepAwake: (enabled) async {},
+    keepAwake: (enabled) async => awake.add(enabled),
+    orientation: samples.stream,
   );
 }
 
@@ -39,6 +43,83 @@ Future<void> roundTrip(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'a stable face-down turn cancels on lift and starts a fresh delay',
+    (tester) async {
+      final phone = Phone();
+      await tester.pumpWidget(phone.app());
+      await tap(tester, 'Start game');
+      expect(phone.samples.hasListener, isFalse);
+      phone.frame([track]);
+      await tester.pump();
+      expect(phone.samples.hasListener, isTrue);
+      final epoch = DateTime.utc(2025);
+      var ms = 0;
+      Future<void> sample(double x, double z, {int elapsed = 50}) async {
+        ms += elapsed;
+        phone.samples.add((
+          x: x,
+          y: 0,
+          z: z,
+          timestamp: epoch.add(Duration(milliseconds: ms)),
+        ));
+        await tester.pump(Duration(milliseconds: elapsed));
+      }
+
+      for (var n = 0; n < 8; n++) {
+        await sample(0, 9.81);
+        await sample(4.4, -8.8); // Beyond 25 degrees.
+      }
+      expect(find.text('Card ready'), findsOneWidget);
+      // At 25 degrees, six 50 ms samples span only 250 ms.
+      for (var n = 0; n < 6; n++) {
+        await sample(0.42261826174069944, -0.9063077870366499);
+      }
+      expect(find.text('Card ready'), findsOneWidget);
+      await sample(0.42261826174069944, -0.9063077870366499);
+      expect(find.text('Get ready'), findsOneWidget);
+      for (var n = 0; n < 38; n++) {
+        await sample(0, -9.81);
+      }
+      await sample(0, 9.81, elapsed: 49);
+      expect(phone.requests, isEmpty);
+      expect(find.text('Card ready'), findsOneWidget);
+      for (var n = 0; n < 7; n++) {
+        await sample(0, -9.81);
+      }
+      expect(find.text('Get ready'), findsOneWidget);
+      for (var n = 0; n < 41; n++) {
+        await sample(0, -9.81);
+      }
+      expect(phone.requests, [Uri.parse(track)]);
+      expect(phone.awake, [true, false, true, false]);
+      expect(phone.samples.hasListener, isFalse);
+    },
+  );
+
+  testWidgets(
+    'use the same selectable delay for manual starts without motion',
+    (tester) async {
+      final phone = Phone();
+      await tester.pumpWidget(phone.app());
+      await tap(tester, 'Start game');
+      for (final seconds in [1, 3]) {
+        phone.frame([track]);
+        await tester.pump();
+        await tester.tap(find.text('$seconds s'));
+        await tester.pump();
+        await tap(tester, 'Start countdown');
+        expect(phone.samples.hasListener, isFalse);
+        await tester.pump(Duration(milliseconds: seconds * 1000 - 1));
+        expect(find.text('Get ready'), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 1));
+        expect(find.text('Link sent'), findsOneWidget);
+        await tap(tester, 'Next card');
+      }
+      expect(phone.requests, [Uri.parse(track), Uri.parse(track)]);
+    },
+  );
+
   testWidgets(
     'German host sees the warning and a visible two-second countdown',
     (tester) async {

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart' hide Step;
 
 import 'game.dart';
+import 'orientation.dart';
 
 typedef Scanner = Widget Function(ValueChanged<List<String?>> onFrame);
 const _mint = Color(0xff83f5c2);
@@ -12,18 +13,20 @@ class Player extends StatefulWidget {
     required this.scanner,
     required this.handoff,
     required this.keepAwake,
+    this.orientation,
   });
 
   final Scanner scanner;
   final Handoff handoff;
   final KeepAwake keepAwake;
+  final Stream<OrientationSample>? orientation;
 
   @override
   State<Player> createState() => _PlayerState();
 }
 
 class _PlayerState extends State<Player> with WidgetsBindingObserver {
-  late final game = Game(widget.handoff, widget.keepAwake);
+  late final game = Game(widget.handoff, widget.keepAwake, widget.orientation);
 
   @override
   void initState() {
@@ -33,7 +36,7 @@ class _PlayerState extends State<Player> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) game.cancel();
+    game.setForeground(state == AppLifecycleState.resumed);
   }
 
   @override
@@ -90,8 +93,8 @@ class _PlayerState extends State<Player> with WidgetsBindingObserver {
       Step.ready => (
         de ? 'Karte bereit' : 'Card ready',
         de
-            ? 'Nach dem Start hast du zwei Sekunden, um das Display zu verdecken.'
-            : 'Once you start, you have two seconds to hide the screen.',
+            ? 'Lege das Handy mit dem Display nach unten oder starte manuell.'
+            : 'Place the phone face down or start manually.',
         Icons.check_rounded,
       ),
       Step.countdown => (
@@ -183,7 +186,7 @@ class _PlayerState extends State<Player> with WidgetsBindingObserver {
                       ),
                     )
                   else if (game.step == Step.countdown)
-                    const _Countdown()
+                    _Countdown(game.delay)
                   else
                     Transform.rotate(
                       angle: -0.12,
@@ -228,6 +231,22 @@ class _PlayerState extends State<Player> with WidgetsBindingObserver {
                       height: 1.4,
                     ),
                   ),
+                  if (game.step == Step.ready) ...[
+                    const SizedBox(height: 18),
+                    Text(de ? 'Wartezeit' : 'Countdown delay'),
+                    SegmentedButton<int>(
+                      segments: [
+                        for (final seconds in [1, 2, 3])
+                          ButtonSegment(
+                            value: seconds,
+                            label: Text('$seconds s'),
+                          ),
+                      ],
+                      selected: {game.delay.inSeconds},
+                      onSelectionChanged: (value) =>
+                          game.setDelay(value.single),
+                    ),
+                  ],
                   if (game.step == Step.welcome)
                     Container(
                       margin: const EdgeInsets.only(top: 18),
@@ -268,12 +287,14 @@ class _PlayerState extends State<Player> with WidgetsBindingObserver {
 }
 
 class _Countdown extends StatelessWidget {
-  const _Countdown();
+  const _Countdown(this.delay);
+
+  final Duration delay;
 
   @override
   Widget build(BuildContext context) => TweenAnimationBuilder<double>(
     tween: Tween(begin: 1, end: 0),
-    duration: Game.delay,
+    duration: delay,
     builder: (context, value, _) => Stack(
       alignment: Alignment.center,
       children: [
@@ -286,7 +307,7 @@ class _Countdown extends StatelessWidget {
           ),
         ),
         Text(
-          '${(value * Game.delay.inSeconds).ceil()}',
+          '${(value * delay.inSeconds).ceil()}',
           style: const TextStyle(fontSize: 76, fontWeight: FontWeight.w900),
         ),
       ],

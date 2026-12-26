@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:sensors_plus/sensors_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
@@ -13,6 +14,13 @@ void main() => runApp(
     handoff: (destination) =>
         launchUrl(destination, mode: LaunchMode.externalApplication),
     keepAwake: (enabled) => WakelockPlus.toggle(enable: enabled),
+    orientation:
+        accelerometerEventStream(
+          samplingPeriod: const Duration(milliseconds: 50),
+        ).map(
+          (event) =>
+              (x: event.x, y: event.y, z: event.z, timestamp: event.timestamp),
+        ),
   ),
 );
 
