@@ -4,7 +4,17 @@ import { readSongLink } from './songLinks'
 export const csvFields = ['title', 'artist', 'releaseYear', 'songLink'] as const
 export const maxCsvBytes = 2 * 1024 * 1024
 export type CsvProblem = 'csvColumns' | 'csvKind' | 'csvMalformed'
-export type CsvRow = { record: number; card: Card; include: boolean; checkYear: boolean; problem?: CsvProblem }
+export type CsvRow = {
+  record: number
+  card: Card
+  include: boolean
+  checkYear: boolean
+  problem?: CsvProblem
+  sourceYear: string
+  originalReleaseYear: string
+  kind: string
+  keepDuplicate?: boolean
+}
 const ownFormat = 'flipbeatCsvVersion'
 const formula = /^(?:[\t\r\n]|\s*[=+\-@＝＋－＠])/
 
@@ -22,8 +32,9 @@ function readRecords(text: string, separator: string) {
   }
 
   function finishRecord(malformed: boolean) {
+    const hasFields = fields.length > 0 || state !== 'plain' || Boolean(cell.trim())
     finishCell()
-    if (malformed || fields.some(field => field.trim())) rows.push({ fields, record, malformed })
+    if (hasFields) rows.push({ fields, record, malformed })
     if (rows.length > 10_001) throw new Error('records')
     record += 1
     fields = []
@@ -58,7 +69,7 @@ function readRecords(text: string, separator: string) {
 
 export function readCsv(input: string): CsvRow[] {
   const text = input.replace(/^\uFEFF/, '')
-  const firstLine = text.trimStart().split(/\r\n|\r|\n/, 1)[0]
+  const firstLine = text.trimStart().split(/\r\n|\r|\n/, 1)[0].replace(/"(?:""|[^"])*"/g, '')
   const [header, ...records] = readRecords(text, firstLine.includes(';') && !firstLine.includes(',') ? ';' : ',')
   const columns = header?.fields.map(field => field.trim()) ?? []
   if (header?.malformed || new Set(columns).size !== columns.length || !csvFields.every(field => columns.includes(field))) {
@@ -73,41 +84,47 @@ export function readCsv(input: string): CsvRow[] {
         ? value.slice(1) : value
     }
 
-    const kind = get('kind').trim().toLowerCase()
+    const kind = get('kind').trim()
+    const isMusic = !kind || /^(track|song)$/i.test(kind)
+    const sourceYear = get('releaseYear')
     const originalYear = get('originalReleaseYear').trim()
+    const songLink = get('songLink')
     let problem: CsvProblem | undefined
     if (malformed) problem = 'csvMalformed'
     else if (fields.length > columns.length) problem = 'csvColumns'
-    else if (kind && kind !== 'track' && kind !== 'song') problem = 'csvKind'
+    else if (!isMusic) problem = 'csvKind'
     return {
       record,
-      include: !problem,
-      checkYear: !ownRow && !originalYear && Boolean(get('releaseYear').trim()),
+      include: !problem && Boolean(songLink.trim()),
+      checkYear: !ownRow && !originalYear && Boolean(sourceYear.trim()),
       problem,
+      sourceYear,
+      originalReleaseYear: originalYear,
+      kind,
       card: {
         ...newCard(),
         title: get('title'),
         artist: get('artist'),
-        releaseYear: originalYear || get('releaseYear'),
-        songLink: get('songLink'),
+        releaseYear: originalYear || sourceYear,
+        songLink: spotifyCsvLink(songLink)?.url ?? songLink,
       },
     }
   })
 }
 
-export function writeCsv(cards: Card[]): string {
-  const lines = cards.map(card => [
-    ...csvFields.map(field => {
-      const value = card[field]
+export function writeCsv(rows: CsvRow[]): string {
+  const lines = rows.map(({ card, sourceYear, originalReleaseYear, kind }) => [
+    ...[card.title, card.artist, originalReleaseYear ? sourceYear : card.releaseYear,
+      spotifyCsvLink(card.songLink)?.url ?? '', originalReleaseYear ? card.releaseYear : '', kind].map(value => {
       const escaped = formula.test(value) || value.startsWith("'") ? `'${value}` : value
       return `"${escaped.replaceAll('"', '""')}"`
     }),
     '1',
   ].join(','))
-  return `${[...csvFields, ownFormat].join(',')}\r\n${lines.join('\r\n')}\r\n`
+  return `${[...csvFields, 'originalReleaseYear', 'kind', ownFormat].join(',')}\r\n${lines.join('\r\n')}\r\n`
 }
 
-export function songLinkKey(link: string): string {
+export function spotifyCsvLink(link: string) {
   const source = readSongLink(link)
-  return source ? `${source.service}:${source.id}` : ''
+  return source?.service === 'spotify' ? source : undefined
 }

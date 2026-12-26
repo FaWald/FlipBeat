@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { ArrowLeft, Download } from 'lucide-react'
-import { csvFields, maxCsvBytes, readCsv, songLinkKey, writeCsv, type CsvRow } from './csv'
+import { csvFields, maxCsvBytes, readCsv, spotifyCsvLink, writeCsv, type CsvRow } from './csv'
 import { CardIssues } from './CardIssues'
-import { newEdition, reviewCard, type Card, type Edition } from './model'
-import { readSongLink } from './songLinks'
+import { newEdition, reviewCard, type Edition } from './model'
 import { downloadFile } from './download'
 import { useText } from './language'
 
 const pageSize = 25
-const example = 'title,artist,releaseYear,songLink,kind,originalReleaseYear\n"Example, Live","Example Band",2020,,track,1984\n'
+const example = 'title,artist,releaseYear,songLink,kind,originalReleaseYear\n' +
+  '"Example, Live","Example Band",2020,https://open.spotify.com/track/0123456789abcdefghijAB,track,1984\n'
 
 function downloadCsv(filename: string, text: string) {
   downloadFile(filename, new Blob(['\uFEFF', text], { type: 'text/csv;charset=utf-8' }))
@@ -27,19 +27,29 @@ export function CsvImport({ editions, confirm, close }: {
   const [comparisonId, setComparison] = useState('')
   const [page, setPage] = useState(0)
   const comparison = editions.find(item => item.id === comparisonId)
-  const seen = new Map<string, number>()
+  const existing = new Set<string>()
   for (const card of comparison?.cards ?? []) {
     for (const url of [card.songLink, card.additionalLink ?? '']) {
-      const key = songLinkKey(url)
-      if (key) seen.set(key, 1)
+      const source = spotifyCsvLink(url)
+      if (source) existing.add(source.id)
     }
   }
-  for (const row of rows) {
-    const key = songLinkKey(row.card.songLink)
-    if (key && !row.problem) seen.set(key, (seen.get(key) ?? 0) + 1)
+  const seen = new Map<string, number>()
+  const selected = new Map<string, number>()
+  const sources = rows.map(row => spotifyCsvLink(row.card.songLink))
+  for (const [index, row] of rows.entries()) {
+    const source = sources[index]
+    if (!source || row.problem) continue
+    seen.set(source.id, (seen.get(source.id) ?? 0) + 1)
+    if (row.include) selected.set(source.id, (selected.get(source.id) ?? 0) + 1)
   }
-  const included = rows.filter(row => row.include).map(row => row.card)
-  const blocked = included.some(card => card.songLink.trim() && !songLinkKey(card.songLink))
+  const included = rows.filter(row => row.include)
+  const badLinks = rows.some((row, index) => row.include && row.card.songLink.trim() && !sources[index])
+  const duplicatesNeedReview = rows.some((row, index) => {
+    const id = sources[index]?.id
+    return row.include && id && (existing.has(id) || (selected.get(id) ?? 0) > 1) && !row.keepDuplicate
+  })
+  const blocked = badLinks || duplicatesNeedReview
   const pageCount = Math.ceil(rows.length / pageSize)
 
   async function load(file: File) {
@@ -98,7 +108,10 @@ export function CsvImport({ editions, confirm, close }: {
         {error && <p className="issues" role="alert">{error}</p>}
         {rows.length > 0 && <>
           {editions.length > 0 && <label>{t.csvCompare}
-            <select value={comparisonId} onChange={event => setComparison(event.target.value)}>
+            <select value={comparisonId} onChange={event => {
+              setComparison(event.target.value)
+              setRows(current => current.map(row => ({ ...row, keepDuplicate: false })))
+            }}>
               <option value="">{t.csvNoComparison}</option>
               {editions.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
@@ -113,26 +126,38 @@ export function CsvImport({ editions, confirm, close }: {
                 {csvFields.map(field => <th key={field} scope="col">{t[field]}</th>)}
                 <th scope="col">{t.csvReview}</th>
               </tr></thead>
-              <tbody>{rows.slice(page * pageSize, (page + 1) * pageSize).map(row => {
+              <tbody>{rows.slice(page * pageSize, (page + 1) * pageSize).map((row, index) => {
                 const { card } = row
-                const review = reviewCard(card)
-                const source = songLinkKey(card.songLink)
+                const source = sources[page * pageSize + index]
+                const needsLinkReview = Boolean(card.songLink.trim()) && !source
+                const reviewedCard = { ...card, needsLinkReview }
+                const review = reviewCard(reviewedCard)
+                const duplicate = source && (existing.has(source.id) || (seen.get(source.id) ?? 0) > 1)
+                const canKeep = row.include && source && (existing.has(source.id) || (selected.get(source.id) ?? 0) > 1)
                 return <tr key={row.record}>
                   <th scope="row">{row.record}</th>
                   <td><input type="checkbox" aria-label={`${t.csvInclude} ${row.record}`} checked={row.include} disabled={Boolean(row.problem)}
-                    onChange={event => update(row.record, { include: event.target.checked })} /></td>
+                    onChange={event => update(row.record, { include: event.target.checked, keepDuplicate: false })} /></td>
                   {csvFields.map(field => <td key={field}>
                     <textarea aria-label={`${t[field]} · ${t.csvRow} ${row.record}`} rows={2} value={card[field]} readOnly={Boolean(row.problem)}
                       onChange={event => update(row.record, {
                         card: { ...card, [field]: event.target.value },
                         checkYear: row.checkYear && field !== 'releaseYear',
-                      })} />
+                        keepDuplicate: field !== 'songLink' && row.keepDuplicate,
+                      })}
+                      onBlur={() => {
+                        if (field === 'songLink' && source && source.url !== card.songLink) {
+                          update(row.record, { card: { ...card, songLink: source.url } })
+                        }
+                      }} />
                   </td>)}
                   <td>
                     {row.problem ? <p>{t[row.problem]}</p> : <>
-                      {(seen.get(source) ?? 0) > 1 && <p>{t.csvDuplicate}</p>}
+                      {duplicate && <p>{t.csvDuplicate}</p>}
+                      {canKeep && <label><input type="checkbox" checked={Boolean(row.keepDuplicate)}
+                        onChange={event => update(row.record, { keepDuplicate: event.target.checked })} />{t.csvKeepDuplicate}</label>}
                       {review.draft && <p>{t.draft}</p>}
-                      <CardIssues card={card} />
+                      <CardIssues card={reviewedCard} invalidLinkMessage={t.csvInvalidLink} />
                       {row.checkYear && !review.invalidYear && <p>{t.yearHint}</p>}
                     </>}
                   </td>
@@ -145,26 +170,24 @@ export function CsvImport({ editions, confirm, close }: {
             <span>{page + 1} / {pageCount}</span>
             <button disabled={page >= pageCount - 1} onClick={() => setPage(page + 1)}>{t.csvNext}</button>
           </div>}
-          {blocked && <p className="issues" role="status">{t.csvResolveLinks}</p>}
+          {badLinks && <p className="issues" role="status">{t.csvResolveLinks}</p>}
+          {duplicatesNeedReview && <p className="issues" role="status">{t.csvResolveDuplicates}</p>}
           <div className="item-actions">
             <button disabled={!included.length || blocked} onClick={downloadReviewed}>
               <Download />{t.csvDownload}
             </button>
             <button className="primary" disabled={!included.length || blocked || !name.trim()} onClick={() =>
-              confirm(editionFromCsv(name.trim(), included))
+              confirm({
+                ...newEdition(name.trim(), included.map(({ card }) => ({
+                  ...card,
+                  songLink: spotifyCsvLink(card.songLink)?.url ?? '',
+                }))),
+                targets: ['spotify'],
+              })
             }>{t.csvSave}</button>
           </div>
         </>}
       </section>
     </main>
   )
-}
-
-function editionFromCsv(name: string, cards: Card[]): Edition {
-  const targets = new Set(cards.map(card => readSongLink(card.songLink)?.service).filter(service => service !== undefined))
-  const edition = newEdition(name, cards.map(card => ({
-    ...card,
-    songLink: readSongLink(card.songLink)?.url ?? '',
-  })))
-  return targets.size === 1 ? { ...edition, targets: [...targets] } : edition
 }
