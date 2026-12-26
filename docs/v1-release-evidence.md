@@ -1,0 +1,15 @@
+# FlipBeat v1.0 release evidence
+
+**Decision: no-go.** No set of Studio, Android and iOS artifacts from one release candidate has passed the required device, print and rights checks. This record is a starting point for the candidate review in [#31](https://github.com/FaWald/FlipBeat/issues/31).
+
+| Required evidence | Status and source |
+| --- | --- |
+| Studio web build and Docker image, with source revision and packaged smoke results | Local web build and browser workflow checked. Obtain revision-tagged artifacts and container smoke results from [Studio CI](../.github/workflows/studio.yml), [#25](https://github.com/FaWald/FlipBeat/issues/25). |
+| Studio import, backup and 300-card physical print workflow | The supported path is creator-supplied Spotify-link CSV ([#32](https://github.com/FaWald/FlipBeat/issues/32)); live provider import is no longer required. Browser coverage exists for 300-row save/reload, draft and backup behavior. Full PDF verification, duplex calibration and the physical run are pending [#20](https://github.com/FaWald/FlipBeat/issues/20). |
+| Android candidate APK and AAB, and successful install and handoff | Use [Android CI](../.github/workflows/player-android.yml) and record the build number, revision, artifact hashes and signed identity. An authorized signing run and device evidence are pending [#27](https://github.com/FaWald/FlipBeat/issues/27). |
+| Signed iOS candidate and TestFlight install | Use [iOS CI](../.github/workflows/player-ios.yml) for build and archive identity. macOS validation, authorized signing, explicit upload approval and iPhone installation evidence are pending [#23](https://github.com/FaWald/FlipBeat/issues/23) and [#29](https://github.com/FaWald/FlipBeat/issues/29). |
+| V1 QR interoperability and the same printed cards on both phones and services | The [Android proof-of-concept trial](android-handoff-trial.md) is pending [#7](https://github.com/FaWald/FlipBeat/issues/7). Its results are required before finalizing [#8](https://github.com/FaWald/FlipBeat/issues/8), then [#18](https://github.com/FaWald/FlipBeat/issues/18) and [#19](https://github.com/FaWald/FlipBeat/issues/19) provide the PDF and calibration for [#30](https://github.com/FaWald/FlipBeat/issues/30). Verify the actual destination and return on both phones and with both services. Autoplay is not required. |
+| Name, license, notices and rights for the exact candidate | MIT is approved for FlipBeat's code. Name, markets and all bundled materials and notices still require the [rights review](release-rights.md), [#22](https://github.com/FaWald/FlipBeat/issues/22). |
+| German and English host guidance | [Draft instructions](host-guide.md) cover the available workflows. Update for the verified print/distribution behavior and record fresh testers' results on both platforms in [#28](https://github.com/FaWald/FlipBeat/issues/28). |
+
+For each artifact, record its version, source revision, CI run, digest, evidence links and tester. Recheck evidence affected by changes and record the maintainer's dated decision in #31. Optional haptics and live Apple Music import are not release gates.

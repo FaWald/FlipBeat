@@ -26,17 +26,18 @@ MIT allows modification, redistribution and sale without requiring publication o
 
 The project license does not relicense third-party code or grant rights to trademarks, provider data, music, artwork, fonts or creators' editions. Check each separately.
 
-## Initial inventory
+## Source inventory
 
-Tracked files at `53a8fc2` contain documentation and repository settings only. No release packages were available. For absent items there are no distribution terms or notices to record at this revision.
+This inventory covers the source tree and locked direct dependencies. Reconcile it with the exact artifacts before distribution.
 
 | Material | Evidence at this revision | Required before inclusion |
 | --- | --- | --- |
-| Fonts | No font files | Verify app/web redistribution, PDF embedding and subsetting, and any editable font copies in editions. Include required credits and license text. |
-| Graphics, icons and layouts | No image files; the [specification](FlipBeat_Technische_Spezifikation.txt) §8 lists example asset paths | Verify authorship, modification, printing and redistribution of originals. Check logo permissions and attribution separately. |
-| Test cards and examples | No card files or sample editions. Specification §§7–8 contain an illustrative payload and manifest with a personal name. | Use synthetic fixtures and original or expressly authorized samples. Replace personal details before reuse. Verify rights and credits for any published test cards, data or screenshots; use permitted links for device tests. |
-| Dependencies | No manifests, lockfiles or vendored packages | Compare locked direct and transitive versions with shipped binaries, web bundles, native libraries and Docker layers. Check licenses, compatibility, attribution, notices and source obligations. |
-| Audio | None | Bundle no audio, including previews, test clips and embedded media. |
+| Fonts | Studio: Fontsource DM Sans Variable and Space Grotesk Variable 6.0.0, SIL OFL 1.1. See `LICENSE` in each locked package. Player uses platform and Flutter fonts. | Include the applicable license texts; verify the fonts actually bundled, PDF embedding and subsetting, and any editable font copies in editions. |
+| Graphics, icons and layouts | `apps/studio/public/mark.svg`, Studio preset designs in `CardPreview.tsx` and `studio.css`, Player Android `drawable/flipbeat.xml` and iOS icons derived from that vector, and Flutter-generated iOS shell. | Verify authorship and applicable template notices. Studio accepts an optional creator-supplied logo; check permissions before sharing sample backups. |
+| Test cards and examples | The browser CSV template and automated tests use synthetic data. `apps/player/tool/print_card.dart` embeds ordinary song links in printable test QR codes. Specification §§7–8 contain an illustrative payload and a manifest with a personal name. | Verify rights and credits for any published test cards and screenshots. Replace personal details before reusing examples from the specification. |
+| Studio dependencies | `apps/studio/package-lock.json`: React and React DOM (MIT), Lucide (ISC), Dexie (Apache-2.0), zip.js (BSD-3-Clause), fonts above. The Dockerfile pins an nginx-unprivileged Alpine image. | Check shipped transitive code and image layers, then include required attribution, notices and source offers. |
+| Player dependencies | `apps/player/pubspec.lock`: `material_ui`, `mobile_scanner`, `sensors_plus`, `url_launcher` and `wakelock_plus` use BSD-3-Clause licenses; `qr` is a BSD-licensed tool dependency. Android scanner includes an on-device barcode library. | Review Flutter and Dart runtime notices, plugins, native scanner dependencies and platform-specific redistribution obligations. |
+| Audio | Source and fixtures contain no audio; playback is external. | Verify the exact packages and sample exports contain no audio, previews or embedded media. |
 
 - [ ] For every shipped item record path/package, version, author, source, dated license or permission, permitted uses, required notice and its location in each artifact. Remove or replace anything unverified unless permission is documented.
 
