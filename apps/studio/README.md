@@ -26,7 +26,7 @@ Version 1 backups are ZIP archives with four uncompressed JSON entries: `manifes
 
 ## Packaged builds
 
-The [Studio workflow](../../.github/workflows/studio.yml) runs on relevant pull requests and `main` updates. A successful run provides `studio-web-<commit>` (the contents of `dist/`) and `studio-docker-<commit>` (a `docker load`-compatible image archive). The Docker image serves the same web files on port 8080. Check the run's commit and the image label `org.opencontainers.image.revision` before using the artifacts.
+The [Studio workflow](../../.github/workflows/studio.yml) runs on relevant pull requests and `main` updates. A successful run provides `studio-web-<commit>` (the contents of `dist/`) and `studio-docker-<commit>` (a `docker load`-compatible image archive). The Docker image serves the same web files on port 8080. The web files include FlipBeat's `LICENSE` and the bundled packages' `third-party-notices/`. Check the run's commit and the image label `org.opencontainers.image.revision` before using the artifacts.
 
 To build and verify locally with Node.js 24 and Docker, from `apps/studio`:
 
