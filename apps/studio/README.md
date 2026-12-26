@@ -23,3 +23,22 @@ Version 1 backups are ZIP archives with four uncompressed JSON entries: `manifes
 `npm run build` type-checks and builds `dist/` for static HTTPS hosting. `npm run preview` serves that build locally. Use localhost or HTTPS for secure browser UUIDs.
 
 `npm test` starts its own Vite instance and runs Playwright with synthetic data. On Windows it detects system Edge. Otherwise install Chromium with `npx playwright install chromium` first. Set `STUDIO_TEST_PORT` to change the default 4111 or `STUDIO_BROWSER` to choose a Chromium channel.
+
+## Packaged builds
+
+The [Studio workflow](../../.github/workflows/studio.yml) runs on relevant pull requests and `main` updates. A successful run provides `studio-web-<commit>` (the contents of `dist/`) and `studio-docker-<commit>` (a `docker load`-compatible image archive). The Docker image serves the same web files on port 8080. Check the run's commit and the image label `org.opencontainers.image.revision` before using the artifacts.
+
+To build and verify locally with Node.js 24 and Docker, from `apps/studio`:
+
+```sh
+npm ci
+npx playwright install chromium
+npm test
+npm run build
+docker build -t flipbeat-studio:local .
+docker run --rm -p 127.0.0.1:8080:8080 flipbeat-studio:local
+```
+
+In a second terminal, set `STUDIO_TEST_URL=http://127.0.0.1:8080` and run `npm test -- smoke.spec.ts`. The test creates an edition, reloads its draft, and checks that Studio's assets load from the same origin. The same test can be run against `npm run preview`. On a Windows host where Edge cannot run headless, set `STUDIO_BROWSER=chromium`.
+
+For an approved web deployment, serve the verified static artifact at the root of a dedicated HTTPS origin. For a container deployment, load the verified `studio-image.tar` and run the commit-tagged image behind the HTTPS proxy. Retain the previous artifact; roll back by restoring those files or selecting the previous image at the same origin. Keep the hostname and port stable so the same browser can reopen its stored editions. Studio has no server-side account or database configuration.
