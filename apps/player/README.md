@@ -72,7 +72,8 @@ Physical Android verification is a separate milestone.
 ## Android CI and signing
 
 The [Android workflow](../../.github/workflows/player-android.yml) uses Flutter
-3.50.4, JDK 17, platform 36, build tools 36.0.0 and NDK 28.2.13676358.
+3.50.4, JDK 17, Android Command Line Tools 12.0, platform 36, build tools
+36.0.0 and NDK 28.2.13676358.
 The revision-tagged test artifact contains a debug APK, identity and checksum.
 Use `adb install app-debug.apk` with USB debugging enabled, then run the
 printed-card turn above. Record the device model, OS, APK version, artifact
