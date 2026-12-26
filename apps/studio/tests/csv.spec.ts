@@ -97,7 +97,7 @@ test('review Spotify links locally, then restore the saved edition independently
   await expect(page.getByText('Included rows: 1 / 1')).toBeVisible()
 
   const sharedLink = link.replace('/track/', '/intl-de/track/') + '?si=shared'
-  await upload(page, `title;artist;releaseYear;songLink;originalReleaseYear;kind\n"Été; Live";Art;2020;${sharedLink};1984;song\nMissing;Art;2000;;;track\nWrong;Art;2000;https://music.apple.com/at/song/example/456;;track\n;;;;;\nDuplicate;Art;1984;${link};;track`)
+  await upload(page, `title;artist;releaseYear;songLink;originalReleaseYear;kind\n"Été; Live";Art;2020;${sharedLink};1984;song\nMissing;Art;2000;;;track\nWrong;Art;2000;https://music.apple.com/at/song/example/456;;track\n;;;;;\nDuplicate;Art;1984;${link};;track\nUndated;Art;;https://open.spotify.com/track/0123456789abcdefghijCD;;track`)
   const row = (number: number) => page.getByRole('row', { name: new RegExp(`^${number} `) })
   await expect(row(2).getByLabel('Song link')).toHaveValue(link)
   await expect(row(3).getByText('Draft', { exact: true })).toBeVisible()
@@ -105,6 +105,8 @@ test('review Spotify links locally, then restore the saved edition independently
   await expect(row(4).getByText('Use a full Spotify track link.')).toBeVisible()
   await expect(row(5).getByText('Draft', { exact: true })).toBeVisible()
   await expect(row(6).getByText('Duplicate song link')).toBeVisible()
+  await expect(row(7).getByText('Draft', { exact: true })).toBeVisible()
+  await expect(row(7).getByLabel('Include row 7')).not.toBeChecked()
   await row(3).getByLabel('Include row 3').check()
   await row(4).getByLabel('Include row 4').uncheck()
   await expect(page.getByRole('button', { name: 'Download reviewed CSV' })).toBeDisabled()

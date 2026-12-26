@@ -1,4 +1,4 @@
-import { newCard, type Card } from './model'
+import { newCard, reviewCard, type Card } from './model'
 import { readSongLink } from './songLinks'
 
 export const csvFields = ['title', 'artist', 'releaseYear', 'songLink'] as const
@@ -89,25 +89,27 @@ export function readCsv(input: string): CsvRow[] {
     const sourceYear = get('releaseYear')
     const originalYear = get('originalReleaseYear').trim()
     const songLink = get('songLink')
+    const card = {
+      ...newCard(),
+      title: get('title'),
+      artist: get('artist'),
+      releaseYear: originalYear || sourceYear,
+      songLink: spotifyCsvLink(songLink)?.url ?? songLink,
+    }
+    const review = reviewCard(card)
     let problem: CsvProblem | undefined
     if (malformed) problem = 'csvMalformed'
     else if (fields.length > columns.length) problem = 'csvColumns'
     else if (!isMusic) problem = 'csvKind'
     return {
       record,
-      include: !problem && Boolean(songLink.trim()),
+      include: !problem && !review.missing.length && !review.invalidYear,
       checkYear: !ownRow && !originalYear && Boolean(sourceYear.trim()),
       problem,
       sourceYear,
       originalReleaseYear: originalYear,
       kind,
-      card: {
-        ...newCard(),
-        title: get('title'),
-        artist: get('artist'),
-        releaseYear: originalYear || sourceYear,
-        songLink: spotifyCsvLink(songLink)?.url ?? songLink,
-      },
+      card,
     }
   })
 }
