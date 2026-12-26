@@ -45,11 +45,13 @@ jobs:
           set -euo pipefail
           archive=build/ios/archive/Runner.xcarchive
           app="$archive/Products/Applications/Runner.app"
+          test -f "$app/de.lproj/InfoPlist.strings"
           /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleVersion' "$app/Info.plist" > "$RUNNER_TEMP/build.txt"
           printf 'revision=%s\n' "$GITHUB_SHA" >> "$RUNNER_TEMP/build.txt"
           ditto -c -k --keepParent "$archive" "$RUNNER_TEMP/unsigned.xcarchive.zip"
           cp ../../LICENSE "$RUNNER_TEMP/LICENSE"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: github.ref == 'refs/heads/main' && vars.ALLOW_PUBLIC_TEST_ARTIFACTS == 'true'
         with:
           name: player-ios-unsigned-${{ github.sha }}
           path: |
@@ -68,6 +70,11 @@ jobs:
       run:
         working-directory: apps/player
     steps:
+      - name: Check artifact publication approval
+        if: vars.ALLOW_PUBLIC_SIGNED_ARTIFACTS != 'true'
+        run: |
+          echo '::error::Configure ALLOW_PUBLIC_SIGNED_ARTIFACTS in ios-release only after approving public artifact access.'
+          exit 1
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false

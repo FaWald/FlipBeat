@@ -1,0 +1,2 @@
+"NSCameraUsageDescription" = "FlipBeat nutzt die Kamera, um gedruckte Karten während des Spiels zu scannen.";
+"NSMotionUsageDescription" = "FlipBeat nutzt den Bewegungssensor, um das Umdrehen des Handys während einer Runde zu erkennen.";

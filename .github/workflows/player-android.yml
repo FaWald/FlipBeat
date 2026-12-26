@@ -38,7 +38,7 @@ jobs:
         with:
           channel: stable
           flutter-version: '3.50.4'
-      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"'
       - run: flutter pub get --enforce-lockfile
       - run: flutter analyze
       - run: flutter test
@@ -53,6 +53,7 @@ jobs:
           sha256sum "$apk" >> "$RUNNER_TEMP/build.txt"
           cp ../../LICENSE "$RUNNER_TEMP/LICENSE"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: github.ref == 'refs/heads/main' && vars.ALLOW_PUBLIC_TEST_ARTIFACTS == 'true'
         with:
           name: player-android-test-${{ github.sha }}
           path: |
@@ -71,6 +72,11 @@ jobs:
       run:
         working-directory: apps/player
     steps:
+      - name: Check artifact publication approval
+        if: vars.ALLOW_PUBLIC_SIGNED_ARTIFACTS != 'true'
+        run: |
+          echo '::error::Configure ALLOW_PUBLIC_SIGNED_ARTIFACTS in android-release only after approving public artifact access.'
+          exit 1
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
@@ -82,8 +88,12 @@ jobs:
         with:
           channel: stable
           flutter-version: '3.50.4'
-      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;28.2.13676358'
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"'
       - run: flutter pub get --enforce-lockfile
+      - name: Fetch the pinned Android bundle validator
+        run: |
+          curl --fail --silent --show-error --location https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar -o "$RUNNER_TEMP/bundletool.jar"
+          printf 'a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  %s\n' "$RUNNER_TEMP/bundletool.jar" | sha256sum --check
       - name: Build and verify signed packages
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -111,10 +121,13 @@ jobs:
           apk=build/app/outputs/flutter-apk/app-release.apk
           aab=build/app/outputs/bundle/release/app-release.aab
           tools="$ANDROID_HOME/build-tools/36.0.0"
-          apk_signer=$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
-          jarsigner -verify "$aab"
-          aab_signer=$(LC_ALL=C keytool -printcert -jarfile "$aab" | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1 | tr -d ':' | tr '[:upper:]' '[:lower:]')
-          [[ "$apk_signer" == "$expected" && "$aab_signer" == "$expected" ]]
+          apk_signers=$("$tools/apksigner" verify --print-certs "$apk" | sed -nE 's/^Signer #[0-9]+ certificate SHA-256 digest: //p')
+          [[ "$apk_signers" == "$expected" ]]
+          java tool/VerifyBundleSignatures.java "$aab" "$expected"
+          java -jar "$RUNNER_TEMP/bundletool.jar" validate --bundle="$aab" >/dev/null
+          bundle_id=$(java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle="$aab" --xpath='/manifest/@package')
+          bundle_version=$(java -jar "$RUNNER_TEMP/bundletool.jar" dump manifest --bundle="$aab" --xpath='/manifest/@android:versionCode')
+          [[ "$bundle_id" == com.waldhuber.flipbeat.flipbeat_player && "$bundle_version" == "$GITHUB_RUN_NUMBER" ]]
           "$tools/aapt" dump badging "$apk" | grep "^package: name='com.waldhuber.flipbeat.flipbeat_player' versionCode='$GITHUB_RUN_NUMBER'" > "$RUNNER_TEMP/build.txt"
           printf 'revision=%s\nsigner=%s\n' "$GITHUB_SHA" "$expected" >> "$RUNNER_TEMP/build.txt"
           sha256sum "$apk" "$aab" >> "$RUNNER_TEMP/build.txt"

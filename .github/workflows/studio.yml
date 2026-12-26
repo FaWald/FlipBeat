@@ -42,11 +42,13 @@ jobs:
           npm test -- smoke.spec.ts
           docker save "flipbeat-studio:$GITHUB_SHA" -o "$RUNNER_TEMP/studio-image.tar"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: github.event_name == 'push' && vars.ALLOW_PUBLIC_TEST_ARTIFACTS == 'true'
         with:
           name: studio-web-${{ github.sha }}
           path: apps/studio/dist/
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: github.event_name == 'push' && vars.ALLOW_PUBLIC_TEST_ARTIFACTS == 'true'
         with:
           name: studio-docker-${{ github.sha }}
           path: ${{ runner.temp }}/studio-image.tar

@@ -73,8 +73,9 @@ Physical Android verification is a separate milestone.
 
 The [Android workflow](../../.github/workflows/player-android.yml) uses Flutter
 3.50.4, JDK 17, Android Command Line Tools 12.0, platform 36, build tools
-36.0.0 and NDK 28.2.13676358.
-The revision-tagged test artifact contains a debug APK, identity and checksum.
+36.0.0 and NDK 28.2.13676358. Successful `main` runs upload a revision-tagged
+debug APK, identity and checksum when the owner has approved public access
+and set the repository Actions variable `ALLOW_PUBLIC_TEST_ARTIFACTS=true`.
 Use `adb install app-debug.apk` with USB debugging enabled, then run the
 printed-card turn above. Record the device model, OS, APK version, artifact
 digest, external destination and return behavior. Debug and signed APKs for
@@ -84,9 +85,12 @@ An owner configures the `android-release` GitHub environment with required
 reviewers and deployment restricted to protected `main`. Store the base64
 keystore in environment secret `KEYSTORE_BASE64`, its passwords and alias in
 `STORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`, and the public certificate
-fingerprint in environment variable `SIGNER_SHA256`. Dispatch the workflow
+fingerprint in environment variable `SIGNER_SHA256`. GitHub Actions artifacts
+from the public repository are downloadable by repository readers. Set
+`ALLOW_PUBLIC_SIGNED_ARTIFACTS=true` in `android-release` only after approving
+that access. Dispatch the workflow
 from `main` with **signed_release** enabled and approve that job. It verifies
-both signatures and produces the signed APK, AAB and build record. No store
+both signatures and package identities and produces the signed APK, AAB and build record. No store
 upload is performed. Without access, approval or credentials, signing and
 acceptance remain pending.
 
@@ -117,8 +121,9 @@ model, OS, commit and build version, actual destination and observed outcomes in
 ## iOS archive and TestFlight
 
 The [macOS workflow](../../.github/workflows/player-ios.yml) runs the widget
-suite and creates an unsigned archive with build identity. It cannot be
-installed. For a signed TestFlight candidate, the owner registers the bundle
+suite and creates an unsigned archive with build identity. Successful `main`
+runs upload it under the same `ALLOW_PUBLIC_TEST_ARTIFACTS` approval. The
+unsigned archive cannot be installed. For a signed TestFlight candidate, the owner registers the bundle
 ID and app in App Store Connect, supplies an Apple Distribution certificate
 with its private key and an App Store Connect profile for the app, and assigns
 an authorized uploader (Account Holder, Admin, App Manager or Developer with
@@ -127,7 +132,8 @@ the app access needed to upload) and a tester.
 Restrict the `ios-release` environment to protected `main` and require a
 reviewer. Set environment secrets `DISTRIBUTION_CERTIFICATE_BASE64` (PKCS#12),
 `DISTRIBUTION_CERTIFICATE_PASSWORD` and `APP_STORE_PROFILE_BASE64`, and set
-environment variable `APPLE_TEAM_ID`. Dispatch from `main` with **signed_release**
+environment variable `APPLE_TEAM_ID`. Set `ALLOW_PUBLIC_SIGNED_ARTIFACTS=true`
+in `ios-release` only after approving public artifact access. Dispatch from `main` with **signed_release**
 and approve the signing job. It verifies bundle, build number, team and signature
 and exports the IPA for the recorded revision. No upload occurs in CI.
 
