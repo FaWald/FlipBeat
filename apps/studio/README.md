@@ -32,6 +32,8 @@ Version 1 backups are ZIP archives with four uncompressed JSON entries: `manifes
 
 ## Packaged builds
 
+For static hosting without Docker, follow the [recommended ISPConfig setup](../../docs/ispconfig-studio.md) for Apache or nginx.
+
 The [Studio workflow](../../.github/workflows/studio.yml) builds and tests on relevant pull requests and `main` updates. After approving public access to test artifacts, the owner can set the repository Actions variable `ALLOW_PUBLIC_TEST_ARTIFACTS=true`. Successful `main` runs then upload `studio-web-<commit>` (the contents of `dist/`) and `studio-docker-<commit>` (a `docker load`-compatible image archive). The Docker image serves the same web files on port 8080. The web files include FlipBeat's `LICENSE` and the bundled packages' `third-party-notices/`. Check the run's commit and the image label `org.opencontainers.image.revision` before using the artifacts.
 
 To build and verify locally with Node.js 24 and Docker, from `apps/studio`:
