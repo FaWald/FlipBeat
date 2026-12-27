@@ -17,6 +17,7 @@ class Phone {
   final requests = <Uri>[];
   final samples = StreamController<OrientationSample>.broadcast(sync: true);
   final awake = <bool>[];
+  Future<void> Function(bool)? wakeControl;
   PlayCue? playCue;
   MusicService preferred = MusicService.spotify;
   var settingsVisits = 0;
@@ -34,7 +35,10 @@ class Phone {
       requests.add(destination);
       return dispatch();
     },
-    keepAwake: (enabled) async => awake.add(enabled),
+    keepAwake: (enabled) async {
+      awake.add(enabled);
+      await wakeControl?.call(enabled);
+    },
     playCue: playCue,
     orientation: samples.stream,
     preferredService: preferred,
@@ -57,6 +61,28 @@ Future<void> roundTrip(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'a failed screen-awake request does not interrupt a manual turn',
+    (tester) async {
+      final phone = Phone()
+        ..wakeControl = (_) async =>
+            throw Exception('Screen-awake unavailable');
+      await tester.pumpWidget(phone.app());
+      await tap(tester, 'Start game');
+      phone.frame([track]);
+      await tester.pump();
+      await tap(tester, 'Start countdown');
+      await tester.pump(const Duration(milliseconds: 1999));
+      expect(phone.requests, isEmpty);
+      await tester.pump(const Duration(milliseconds: 1));
+      await roundTrip(tester);
+      expect(find.text('Link sent'), findsOneWidget);
+      expect(phone.requests, [Uri.parse(track)]);
+      expect(phone.awake, [true, false]);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('shared V1 and draft QR examples open only the approved track', (
     tester,
   ) async {

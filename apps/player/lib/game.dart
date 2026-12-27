@@ -205,7 +205,7 @@ class Game extends ChangeNotifier {
     if (step != Step.ready || !_foreground) return;
     _automatic = automatic;
     _show(Step.countdown);
-    unawaited(_keepAwake(true));
+    unawaited(_requestKeepAwake(true));
     _timer = Timer(delay, () {
       // An automatic attempt needs a fresh face-down sample at expiry.
       if (automatic) {
@@ -221,7 +221,15 @@ class Game extends ChangeNotifier {
     if (step != Step.countdown) return;
     _timer?.cancel();
     _autoDue = false;
-    unawaited(_keepAwake(false));
+    unawaited(_requestKeepAwake(false));
+  }
+
+  Future<void> _requestKeepAwake(bool enabled) async {
+    try {
+      await _keepAwake(enabled);
+    } on Exception {
+      // A platform failure must not interrupt the countdown or handoff.
+    }
   }
 
   void cancel() {
