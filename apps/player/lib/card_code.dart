@@ -1,13 +1,17 @@
 import 'song_link.dart';
 
 const draftCardHeader = 'FLIPBEAT-DRAFT-1';
+const v1CardHeader = 'FLIPBEAT-V1';
 const sharedCardHeader = 'FLIPBEAT-POC';
 
 final _spotifyReference = RegExp(r'^S:([a-zA-Z0-9]{22})$');
 final _appleReference = RegExp(r'^A:([a-z]{2}):([0-9]{1,24})$');
 
 List<SongLink>? readCardLinks(String code) {
-  if (code.startsWith('$draftCardHeader|')) return _readDraftCard(code);
+  if (code.startsWith('$v1CardHeader|') ||
+      code.startsWith('$draftCardHeader|')) {
+    return _readTrackReferences(code);
+  }
   if (!code.startsWith('$sharedCardHeader\n')) {
     final link = readSongLink(code);
     return link == null ? null : [link];
@@ -22,7 +26,7 @@ List<SongLink>? readCardLinks(String code) {
   return [first, second];
 }
 
-List<SongLink>? _readDraftCard(String code) {
+List<SongLink>? _readTrackReferences(String code) {
   final parts = code.split('|');
   if (parts.length < 2 || parts.length > 3) return null;
   final links = <SongLink>[];

@@ -8,16 +8,19 @@ import 'package:flipbeat_player/song_link.dart';
 void main(List<String> args) {
   const spotify = 'https://open.spotify.com/track/11dFghVXANMlKmJXsNCbNl';
   const apple = 'https://music.apple.com/us/song/cut-to-the-feeling/1445304939';
-  if (args.length == 1 && args.single == '--draft') {
+  if (args.length == 1 && (args.single == '--draft' || args.single == '--v1')) {
+    final draft = args.single == '--draft';
+    final header = draft ? draftCardHeader : v1CardHeader;
     const spotifyRef = 'S:11dFghVXANMlKmJXsNCbNl';
     const appleRef = 'A:us:1445304939';
-    const draftCards = {
-      'spotify': '$draftCardHeader|$spotifyRef',
-      'apple-music': '$draftCardHeader|$appleRef',
-      'shared': '$draftCardHeader|$spotifyRef|$appleRef',
+    final cards = {
+      'spotify': '$header|$spotifyRef',
+      'apple-music': '$header|$appleRef',
+      'shared': '$header|$spotifyRef|$appleRef',
     };
-    for (final entry in draftCards.entries) {
-      writeQr('draft-${entry.key}-card.svg', entry.value, draft: true);
+    for (final entry in cards.entries) {
+      final prefix = draft ? 'draft' : 'v1';
+      writeQr('$prefix-${entry.key}-card.svg', entry.value, draft: draft);
     }
     return;
   }
@@ -29,7 +32,7 @@ void main(List<String> args) {
       '$sharedCardHeader\n$first\n$second',
     [final single] => single,
     _ => throw ArgumentError(
-      'Expected one track link, --shared [Spotify link Apple Music link], or --draft',
+      'Expected one track link, --shared [Spotify link Apple Music link], --draft, or --v1',
     ),
   };
   final links = readCardLinks(payload);

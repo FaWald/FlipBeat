@@ -50,3 +50,4 @@ app.*.map.json
 /apple-music-card.svg
 /shared-poc-card.svg
 /draft-*-card.svg
+/v1-*-card.svg

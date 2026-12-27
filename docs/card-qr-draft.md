@@ -1,6 +1,6 @@
 # Draft QR format for the Android print trial (#8)
 
-**Status:** The owner reports that the new draft QR cards worked on Android without problems. The device, services tested, print dimensions and mismatch and return outcomes were not reported separately. Keep the `FLIPBEAT-DRAFT-1` marker until those details and the [proof-of-concept trial evidence](android-handoff-trial.md) are recorded. This is an unpublished candidate for FlipBeat V1.
+**Status:** The owner reports that the new draft QR cards worked on Android without problems. The device, services tested, print dimensions and mismatch and return outcomes were not reported separately. Studio now writes the [V1 encoding](card-qr-v1.md) with the same reference grammar and its own prefix. Keep this document to distinguish the original draft-card results from the V1 PDF print check.
 
 ## Payload
 
@@ -17,7 +17,7 @@ FLIPBEAT-DRAFT-1|S:<Spotify track ID>|A:<Apple storefront>:<Apple song ID>
 - Reject the complete payload for unknown prefixes or services, repeated services, wrong order, invalid identifiers, extra separators or trailing whitespace. If the selected service is absent, skip the card without opening a destination. Player still accepts ordinary validated track links and the earlier `FLIPBEAT-POC` fixture.
 - No answer text, artwork, raw URLs, account references or credentials are encoded. Player reconstructs the destination locally and passes it to the external app or browser. The service is responsible for any redirect and playback. Offline validation cannot establish catalog availability or prove that two links represent the same recording.
 
-The [shared fixtures](../shared/card-codes/draft-v1.json) check the TypeScript format and the Flutter Player UI against the same payloads and expected destinations. Studio previews a draft QR for complete cards and requires recording confirmation to preview a card with both services. A future published V1 should have its own prefix and retain its fixtures as compatibility tests. A subsequent incompatible version must use a different prefix.
+The [draft fixtures](../shared/card-codes/draft-v1.json) continue to check Player compatibility with the test cards. Studio uses the separate [V1 fixtures](../shared/card-codes/v1.json) for authoring and export.
 
 ## Print and scan on Android
 

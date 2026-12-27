@@ -4,4 +4,4 @@ To let a group choose its preferred service [without importing an edition](0001-
 
 ## Compatibility
 
-The versioned FlipBeat V1 payload contains service and track identifiers only, excluding answers, account details and full URLs. Player must retain support for published V1 cards across upgrades. Continued availability of an external track is outside FlipBeat's control.
+The [versioned FlipBeat V1 payload](../card-qr-v1.md) contains service and track identifiers only, excluding answers, account details and full URLs. Player must retain support for published V1 cards across upgrades. Continued availability of an external track is outside FlipBeat's control.

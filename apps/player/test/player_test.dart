@@ -57,18 +57,24 @@ Future<void> roundTrip(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('shared draft QR examples open only the approved track', (
+  testWidgets('shared V1 and draft QR examples open only the approved track', (
     tester,
   ) async {
-    final examples = jsonDecode(
-      File('../../shared/card-codes/draft-v1.json').readAsStringSync(),
-    ) as Map<String, dynamic>;
+    final examples = [
+      for (final file in ['v1', 'draft-v1'])
+        jsonDecode(
+          File('../../shared/card-codes/$file.json').readAsStringSync(),
+        ) as Map<String, dynamic>,
+    ];
     final phone = Phone();
     await tester.pumpWidget(phone.app());
     for (final service in MusicService.values) {
       await tap(tester, service.label);
       await tap(tester, 'Start game');
-      for (final payload in examples['invalid'] as List<dynamic>) {
+      final invalid = {
+        for (final file in examples) ...file['invalid'] as List<dynamic>,
+    };
+      for (final payload in invalid) {
         final before = phone.requests.length;
         phone.frame([payload as String]);
         await tester.pump();
@@ -76,7 +82,9 @@ void main() {
         expect(phone.requests, hasLength(before));
         await tap(tester, 'Next card');
       }
-      for (final example in examples['valid'] as List<dynamic>) {
+      for (final example in examples.expand(
+        (file) => file['valid'] as List<dynamic>,
+      )) {
         final before = phone.requests.length;
         final expected = example['destinations'][service.name] as String?;
         phone.frame([example['payload'] as String]);

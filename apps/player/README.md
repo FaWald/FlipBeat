@@ -49,6 +49,7 @@ To test the proposed V1 encoding with a recent Android build, run
 `dart run tool/print_card.dart --draft`. This generates three marked 65 mm SVGs.
 See the [draft format and print trial](../../docs/card-qr-draft.md) for expected
 destinations and measurements. The draft is distinct from published V1 cards.
+Use `dart run tool/print_card.dart --v1` for the three [V1 samples](../../docs/card-qr-v1.md).
 
 1. Read the spoiler warning, choose one service and approve it with **Start game**. Allow
    camera access. Present the QR, then check that the camera stops.
