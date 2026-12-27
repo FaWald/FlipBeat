@@ -6,6 +6,12 @@ const spotify = 'https://open.spotify.com/track/0123456789abcdefghijAB'
 const apple = 'https://music.apple.com/at/album/example/123?i=456'
 
 test('check both target services and keep explicitly excluded cards editable', async ({ page }) => {
+  const origin = new URL(test.info().project.use.baseURL!).origin
+  const external: string[] = []
+  page.on('request', request => {
+    const url = new URL(request.url())
+    if ((url.protocol === 'https:' || url.protocol === 'http:') && url.origin !== origin) external.push(url.href)
+  })
   await page.goto('/')
   await page.getByLabel('Edition name').fill('Evening set')
   await page.getByRole('button', { name: 'Create edition' }).click()
@@ -19,11 +25,15 @@ test('check both target services and keep explicitly excluded cards editable', a
   await page.getByRole('checkbox', { name: 'Apple Music' }).check()
   await expect(page.getByText('Apple Music: 0 / 1')).toBeVisible()
   await page.getByRole('button', { name: 'Edit Example' }).click()
-  await page.getByLabel('Additional link').fill('https://spotify.link/example')
-  await expect(page.getByText('Use a full Spotify or Apple Music track link.')).toBeVisible()
+  for (const invalid of ['https://spotify.link/example', 'https://open.spotify.com/playlist/example',
+    'https://music.apple.com/at/album/example/123', `${apple}&i=789`]) {
+    await page.getByLabel('Additional link').fill(invalid)
+    await expect(page.getByText('Use a full Spotify or Apple Music track link.')).toBeVisible()
+  }
   await page.getByLabel('Additional link').fill(apple)
   await page.getByRole('button', { name: 'Print review' }).click()
   await expect(page.getByText('Confirm that the links point to the same recording.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Download print PDF' })).toBeDisabled()
   await page.getByRole('button', { name: 'Edit Example' }).click()
   await page.getByLabel('Both links point to the same recording').check()
   await page.getByRole('button', { name: 'Add card' }).click()
@@ -40,6 +50,7 @@ test('check both target services and keep explicitly excluded cards editable', a
   await expect(page.getByRole('checkbox', { name: 'Include Draft only' })).not.toBeChecked()
   await page.getByRole('checkbox', { name: 'Include Example' }).uncheck()
   await expect(page.getByText('Printing blocked')).toBeVisible()
+  expect(external).toEqual([])
 })
 
 test('identify all 20 cards without Apple Music in a 300-card edition', async ({ page }) => {

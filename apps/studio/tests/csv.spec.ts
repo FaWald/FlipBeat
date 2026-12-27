@@ -197,3 +197,20 @@ test('review Spotify links locally, then restore the saved edition independently
     await clean.close()
   }
 })
+
+test('validate the CSV size, record count and encoding without changing the library', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Import CSV' }).click()
+  await upload(page, `${header}\n${'Example,Artist,1984,\n'.repeat(10_000)}`)
+  await expect(page.getByText('Included rows: 0 / 10000')).toBeVisible()
+  await upload(page, `${header}\n${'Example,Artist,1984,\n'.repeat(10_001)}`)
+  await expect(page.getByRole('alert')).toContainText('10,000 rows')
+  await upload(page, `${header}\n${'x'.repeat(2 * 1024 * 1024)}`)
+  await expect(page.getByRole('alert')).toContainText('2 MB')
+  await page.getByLabel('CSV file').setInputFiles({
+    name: 'invalid.csv', mimeType: 'text/csv', buffer: Buffer.from([255, 254, 0]),
+  })
+  await expect(page.getByRole('alert')).toContainText('UTF-8')
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByRole('article')).toHaveCount(0)
+})
