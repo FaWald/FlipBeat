@@ -4,9 +4,11 @@
 
 **Current priority:** Android first. macOS/iPhone and TestFlight work is deferred. This sets the work order; the cross-platform v1.0 acceptance criteria still apply.
 
+See [implementation status](implementation-status.md) for the local ticket audit and outstanding acceptance criteria.
+
 | Required evidence | Status and source |
 | --- | --- |
-| Studio web build and Docker image, with source revision and packaged smoke results | Local web build and browser workflow checked. Obtain revision-tagged artifacts and container smoke results from [Studio CI](../.github/workflows/studio.yml), [#25](https://github.com/FaWald/FlipBeat/issues/25). |
+| Studio web build and Docker image, with source revision and packaged smoke results | The packaged smoke tests pass under nginx 1.30.6 on Windows: local draft reload, license notices, and the same-origin PDF worker and export. Obtain the Linux container run and revision-tagged artifacts from [Studio CI](../.github/workflows/studio.yml), [#25](https://github.com/FaWald/FlipBeat/issues/25). |
 | Studio import, backup and 300-card physical print workflow | Creator-supplied Spotify-link CSV is the supported path ([#32](https://github.com/FaWald/FlipBeat/issues/32)). The [CSV tests](../apps/studio/tests/csv.spec.ts) verify correction, deduplication and independent copies. The [PDF browser tests](../apps/studio/tests/printPdf.spec.ts) verify clean-browser backup restoration and decode all 300 QR codes in a 76-page duplex PDF. The [physical calibration and print check](studio-printing.md) remains pending [#20](https://github.com/FaWald/FlipBeat/issues/20). |
 | Android candidate APK and AAB, and successful install and handoff | Local debug APK built from `214588b`: version `0.1.0`, build `1`, min API 24, target API 36, SHA-256 `7531b2e2e78ec63562e164c217379d28804a91f80210582e80b95f7da0d10b3f`. `apksigner verify` passed. The debug AAB also passed `bundletool validate` and the per-entry signature check using its debug certificate. Use [Android CI](../.github/workflows/player-android.yml) for the signed candidate. Authorized signing and device evidence are pending [#27](https://github.com/FaWald/FlipBeat/issues/27). |
 | Signed iOS candidate and TestFlight install | Use [iOS CI](../.github/workflows/player-ios.yml) for build and archive identity. macOS validation, authorized signing, explicit upload approval and iPhone installation evidence are pending [#23](https://github.com/FaWald/FlipBeat/issues/23) and [#29](https://github.com/FaWald/FlipBeat/issues/29). |
