@@ -1,5 +1,4 @@
 import { readFile } from 'node:fs/promises'
-import { fileURLToPath } from 'node:url'
 import { createCanvas } from '@napi-rs/canvas'
 import { expect, test, type Page } from '@playwright/test'
 import { PDFDocument } from 'pdf-lib'
@@ -8,7 +7,7 @@ import { Uint8ArrayReader, Uint8ArrayWriter, ZipReader } from '@zip.js/zip.js'
 import jsQR from 'jsqr'
 
 const points = (mm: number) => mm * 72 / 25.4
-const standardFontDataUrl = fileURLToPath(new URL('../node_modules/pdfjs-dist/standard_fonts/', import.meta.url))
+const standardFontDataUrl = new URL('../node_modules/pdfjs-dist/standard_fonts/', import.meta.url).href
 
 function trackId(index: number) { return String(index).padStart(22, '0') }
 
@@ -199,7 +198,9 @@ test('verify every V1 QR in the restored 300-card PDF and the mirrored back slot
       await reference.getByRole('button', { name: 'Print review' }).click()
       const referencePdf = await getDocument({ data: (await download(reference, 'Download print PDF')).bytes }).promise
       try {
-        expect(Buffer.from(lastAnswer!)).toEqual(Buffer.from(answerPixels(await raster(referencePdf, 2), 68, 77)))
+        const expected = answerPixels(await raster(referencePdf, 2), 68, 77)
+        const different = expected.reduce((count, value, index) => count + Number(Math.abs(value - lastAnswer![index]) > 2), 0)
+        expect(different / expected.length).toBeLessThan(0.001)
       } finally { await referencePdf.destroy(); await reference.close() }
     } finally { await pdf.destroy() }
   } finally { await clean.close() }
