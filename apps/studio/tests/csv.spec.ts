@@ -200,6 +200,12 @@ test('review Spotify links locally, then restore the saved edition independently
 
 test('validate the CSV size, record count and encoding without changing the library', async ({ page }) => {
   await page.goto('/')
+  await page.getByLabel('Edition name').fill('Existing edition')
+  await page.getByRole('button', { name: 'Create edition' }).click()
+  await page.getByRole('button', { name: 'Add card' }).click()
+  await page.getByLabel('Title').fill('Existing draft')
+  await expect(page.getByText('Saved locally')).toBeVisible()
+  await page.getByRole('button', { name: 'All editions' }).click()
   await page.getByRole('button', { name: 'Import CSV' }).click()
   await upload(page, `${header}\n${'Example,Artist,1984,\n'.repeat(10_000)}`)
   await expect(page.getByText('Included rows: 0 / 10000')).toBeVisible()
@@ -212,5 +218,9 @@ test('validate the CSV size, record count and encoding without changing the libr
   })
   await expect(page.getByRole('alert')).toContainText('UTF-8')
   await page.getByRole('button', { name: 'Cancel' }).click()
-  await expect(page.getByRole('article')).toHaveCount(0)
+  await page.reload()
+  const existing = page.getByRole('article', { name: 'Existing edition' })
+  await expect(page.getByRole('article')).toHaveCount(1)
+  await existing.getByRole('button', { name: /Existing edition/ }).click()
+  await expect(page.getByLabel('Title')).toHaveValue('Existing draft')
 })

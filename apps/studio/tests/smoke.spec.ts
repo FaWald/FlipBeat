@@ -1,15 +1,23 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 
-test('Studio serves its assets and reopens a locally saved draft', async ({ page }) => {
+async function watchExternalRequests(page: Page) {
   const origin = new URL(test.info().project.use.baseURL!).origin
   const external: string[] = []
+  page.context().on('request', request => {
+    const url = new URL(request.url())
+    if ((url.protocol === 'https:' || url.protocol === 'http:') && url.origin !== origin) external.push(url.href)
+  })
   await page.route('**/*', route => {
     const url = route.request().url()
     if (new URL(url).origin === origin) return route.continue()
-    external.push(url)
     return route.abort()
   })
+  return external
+}
+
+test('Studio serves its assets and reopens a locally saved draft', async ({ page }) => {
+  const external = await watchExternalRequests(page)
 
   await page.goto('/')
   await expect.poll(() => page.locator('img[src="/mark.svg"]')
@@ -27,18 +35,11 @@ test('Studio serves its assets and reopens a locally saved draft', async ({ page
 })
 
 test('packaged Studio loads its PDF worker and exports without leaving its origin', async ({ page }) => {
-  const origin = new URL(test.info().project.use.baseURL!).origin
-  const external: string[] = []
-  await page.route('**/*', route => {
-    const url = route.request().url()
-    if (new URL(url).origin === origin) return route.continue()
-    external.push(url)
-    return route.abort()
-  })
+  const external = await watchExternalRequests(page)
   const worker = page.waitForResponse(response => /\/pdf\.worker[^/]*\.mjs$/.test(new URL(response.url()).pathname))
   await page.goto('/')
   if (process.env.STUDIO_TEST_URL) {
-    const notice = await page.request.get('/third-party-notices/pdfjs-dist/LICENSE')
+    const notice = await page.request.get('/third-party-notices/pdfjs-dist/LICENSE', { maxRedirects: 0 })
     expect(notice.ok()).toBe(true)
     expect(await notice.text()).toContain('Apache License')
   }
