@@ -1,0 +1,89 @@
+import { defaultDesign, type Card, type CardDesign, type PrintSettings } from './model'
+
+const palettes = {
+  electric: { background: '#353ee9', ink: '#ffffff', accent: '#e1ff72' },
+  dusk: { background: '#2f1f3e', ink: '#ffffff', accent: '#ffd3b4' },
+  paper: { background: '#fff1d2', ink: '#17172c', accent: '#492ca0' },
+}
+
+export async function cardArtwork(design: CardDesign = defaultDesign, logo?: Blob) {
+  const font = design.font === 'display' ? 'Space Grotesk Variable' : 'DM Sans Variable'
+  await document.fonts.load(`700 16px '${font}'`)
+  const bitmap = logo ? await createImageBitmap(logo) : undefined
+  const colors = palettes[design.colors]
+  const canvas = document.createElement('canvas')
+  const context = canvas.getContext('2d')!
+  const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+
+  function face(settings: PrintSettings, card?: Card) {
+    const { cardWidthMm, cardHeightMm, bleedMm } = settings
+    const fullWidth = cardWidthMm + 2 * bleedMm
+    const fullHeight = cardHeightMm + 2 * bleedMm
+    canvas.width = Math.ceil(fullWidth * 300 / 25.4)
+    canvas.height = Math.ceil(fullHeight * 300 / 25.4)
+    context.setTransform(canvas.width / fullWidth, 0, 0, canvas.height / fullHeight, 0, 0)
+    context.fillStyle = colors.background
+    context.fillRect(0, 0, fullWidth, fullHeight)
+    context.translate(bleedMm, bleedMm)
+    const base = Math.min(cardWidthMm, cardHeightMm)
+    const center = cardWidthMm / 2
+    if (design.layout === 'stack') {
+      context.strokeStyle = colors.accent
+      context.lineWidth = base * 0.05
+      const inset = context.lineWidth / 2
+      context.strokeRect(inset, inset, cardWidthMm - 2 * inset, cardHeightMm - 2 * inset)
+    }
+
+    function text(value: string, y: number, size: number, color = colors.ink, fit = false) {
+      const width = cardWidthMm * 0.8
+      context.textAlign = 'center'
+      context.textBaseline = 'middle'
+      context.font = `700 ${size}px '${font}'`
+      context.fillStyle = color
+      if (fit) {
+        context.fillText(value, center, y, width)
+        return
+      }
+      const lines = ['']
+      for (const { segment } of segmenter.segment(value.trim().replace(/\s+/g, ' '))) {
+        const current = lines.length - 1
+        if (context.measureText(lines[current] + segment).width <= width) lines[current] += segment
+        else lines.push(segment.trimStart())
+        if (lines.length > 2) return false
+      }
+      lines.forEach((line, index) => context.fillText(line.trim(), center, y + (index - (lines.length - 1) / 2) * size * 1.1, width))
+      return true
+    }
+
+    if (card) {
+      const stack = design.layout === 'stack'
+      text(card.releaseYear.trim(), cardHeightMm * (stack ? 0.30 : 0.50), base * 0.27, colors.accent, true)
+      const artist = text(card.artist, cardHeightMm * (stack ? 0.55 : 0.25), base * 0.075)
+      const title = text(card.title, cardHeightMm * 0.76, base * 0.075)
+      if (!artist || !title) return
+    } else {
+      if (bitmap) {
+        const scale = Math.min(base * 0.23 / bitmap.width, base * 0.12 / bitmap.height)
+        const width = bitmap.width * scale
+        const height = bitmap.height * scale
+        context.drawImage(bitmap, center - width / 2, cardHeightMm * 0.12 - height / 2, width, height)
+      } else {
+        context.strokeStyle = colors.accent
+        context.lineWidth = base * 0.015
+        for (const [index, length] of [0.04, 0.07, 0.10, 0.07, 0.04].entries()) {
+          const x = center + (index - 2) * base * 0.024
+          context.beginPath()
+          context.moveTo(x, cardHeightMm * 0.12 - base * length / 2)
+          context.lineTo(x, cardHeightMm * 0.12 + base * length / 2)
+          context.stroke()
+        }
+      }
+      text('FlipBeat', cardHeightMm * 0.87, base * 0.075, colors.ink, true)
+    }
+    return new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Could not render card artwork')), 'image/png')
+    })
+  }
+
+  return { face, dispose: () => { bitmap?.close(); canvas.width = canvas.height = 0 } }
+}

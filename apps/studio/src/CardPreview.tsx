@@ -1,9 +1,9 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { AudioLines, Disc3 } from 'lucide-react'
-import qrcode from 'qrcode-generator'
 import { defaultDesign, type Card, type CardDesign } from './model'
-import { encodeDraftCard } from './cardCode'
+import { encodeV1Card } from './cardCode'
 import { useText } from './language'
+import { qrSymbol } from './qrSymbol'
 
 export function CardPreview({ card, draft, design = defaultDesign, save, logo }: {
   card: Card
@@ -17,7 +17,7 @@ export function CardPreview({ card, draft, design = defaultDesign, save, logo }:
   const [clipped, setClipped] = useState(false)
   const [logoUrl, setLogoUrl] = useState<string>()
   const links = [card.songLink, card.additionalLink ?? ''].filter(link => link.trim())
-  const qrPayload = !draft && (links.length === 1 || card.sameRecording) ? encodeDraftCard(links) : undefined
+  const qrPayload = !draft && (links.length === 1 || card.sameRecording) ? encodeV1Card(links) : undefined
 
   useEffect(() => {
     const url = logo ? URL.createObjectURL(logo) : undefined
@@ -65,10 +65,10 @@ export function CardPreview({ card, draft, design = defaultDesign, save, logo }:
         <figure aria-label={t.scannable}>
           <div className="scannable">
             {logoUrl ? <img src={logoUrl} alt={t.logo} /> : <AudioLines aria-hidden="true" />}
-            {qrPayload ? <DraftQr payload={qrPayload} label={t.draftQr} /> : <div className="qr-space">{t.qrPreview}</div>}
+            {qrPayload ? <CardQr payload={qrPayload} label={t.v1Qr} /> : <div className="qr-space">{t.qrPreview}</div>}
             <strong>FlipBeat</strong>
           </div>
-          <figcaption>{t.scannable}{qrPayload && ` · ${t.draftQr}`}</figcaption>
+          <figcaption>{t.scannable}{qrPayload && ` · ${t.v1Qr}`}</figcaption>
         </figure>
         <figure aria-label={t.answer}>
           <div className="answer" ref={answer}>
@@ -89,20 +89,10 @@ export function CardPreview({ card, draft, design = defaultDesign, save, logo }:
   )
 }
 
-const DraftQr = memo(function DraftQr({ payload, label }: { payload: string; label: string }) {
-  const code = qrcode(0, 'M')
-  code.addData(payload)
-  code.make()
-  const modules = code.getModuleCount()
-  const size = modules + 8
-  const path: string[] = []
-  for (let y = 0; y < modules; y += 1) {
-    for (let x = 0; x < modules; x += 1) {
-      if (code.isDark(y, x)) path.push(`M${x + 4} ${y + 4}h1v1h-1z`)
-    }
-  }
+const CardQr = memo(function CardQr({ payload, label }: { payload: string; label: string }) {
+  const { size, path } = qrSymbol(payload)
   return <svg className="qr-code" role="img" aria-label={label} viewBox={`0 0 ${size} ${size}`}>
     <rect width={size} height={size} fill="white" />
-    <path d={path.join('')} fill="black" shapeRendering="crispEdges" />
+    <path d={path} fill="black" shapeRendering="crispEdges" />
   </svg>
 })

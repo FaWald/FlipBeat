@@ -141,6 +141,8 @@ em { font: 700 12px 'DM Sans Variable',sans-serif; background: #fff0d4; color: #
 .qr-space { width: 56%; aspect-ratio: 1; border: 2px dashed currentColor; border-radius: 10px;
   background: white; color: var(--ink); display: grid; place-items: center; padding: 4cqw; font-size: 6cqw }
 .scannable .qr-code { width: 56%; aspect-ratio: 1; height: auto; flex-shrink: 0; align-self: center }
+.print-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-block: 12px }
+.print-options label { min-width: 0 }
 .stack .answer, .stack .scannable { align-items: start; text-align: left; border: 5cqw solid var(--card-accent) }
 .stack .answer strong { order: -1 }
 .stack .qr-space { align-self: center; text-align: center }

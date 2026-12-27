@@ -16,9 +16,9 @@ Add `originalReleaseYear` if `releaseYear` describes a reissue; when present, St
 
 Studio checks link syntax locally. It does not contact Spotify, require credentials, or verify catalog availability or permissions. You are responsible for having the rights to use, print and share the data you import. Live Spotify playlist import is not part of v1.0.
 
-Use **Print review** to choose target services and check all selected cards before printing. Provide a full Spotify or Apple Music track link; Studio does not resolve short links or contact providers. With two target services, confirm that both links point to the same recording. Excluding a card does not delete it. PDF export is separate.
+Use **Print review** to choose target services and check all selected cards before printing. Provide a full Spotify or Apple Music track link; Studio does not resolve short links or contact providers. With two target services, confirm that both links point to the same recording. Excluding a card does not delete it. Choose paper, card dimensions and binding, then download a two-sided calibration sheet and a combined or individual-page PDF export. See the [printing checklist](../../docs/studio-printing.md).
 
-Complete cards show an experimental [test QR](../../docs/card-qr-draft.md) in the preview. A two-service preview also requires confirmation that both links point to the same recording. Use a Player build that supports the draft format to scan it.
+Complete cards show a [FlipBeat V1 QR](../../docs/card-qr-v1.md) in the preview. A two-service preview also requires confirmation that both links point to the same recording. The PDF encodes only the selected target services and Studio decodes every rendered front before download.
 
 Version 1 backups are ZIP archives with four uncompressed JSON entries: `manifest.json`, `tracks.json`, `templates/layout.json` and `print/settings.json`. They store preset layout choices, paper and card dimensions, and an optional `assets/logo.png` referenced by the layout. Use a logo you have permission to share, up to 512 × 512 pixels and 256 KB. Backups do not bundle audio, accounts or credentials. Unsupported link text is left out of the archive and flagged for review in the restored draft. Studio accepts up to 4 MB and 10,000 cards per backup.
 

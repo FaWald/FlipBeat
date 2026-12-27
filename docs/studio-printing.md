@@ -1,0 +1,14 @@
+# Studio: print and calibrate a duplex edition
+
+1. Open the edition's **Print review**. Choose the services to encode and the cards to print. Complete or exclude drafts and cards missing a target link. Confirm that the links identify the same recording when using two services.
+2. Choose A4, A3, Letter or custom paper. The default is A4 with 65 × 65 mm cards, 10 mm margins, a 2 mm gap and long-edge binding. Cards stay upright. Bleed extends the background up to 5 mm outside each trim edge. Crop marks reserve extra space; verify the resulting grid and page count in Print review.
+3. Download the **calibration sheet**. Print both sides at **100% / actual size** using the selected paper and duplex binding. Disable fit-to-page, auto-rotation and booklet modes. Measure one card outline, hold the sheet to the light and compare the corresponding A/B labels, outlines and crosshairs. Check the outer marks are inside your printer's printable area. Change the binding or margins and repeat if the sheet is mirrored incorrectly or clipped. If both sides are consistently offset, use the printer's duplex registration adjustment and recheck.
+4. Download the combined PDF or ZIP of numbered individual front/back PDF pages. The original selection order is retained. On a partly filled sheet the blank slots are mirrored with the cards. Use the PDF in its given order. Print a representative sheet, cut along the trim dimensions or optional marks, then scan a card in Player and flip it to confirm the matching answer and the actual recording.
+
+Artwork uses the selected colors, layout, font and optional logo. It is rasterized locally at 300 DPI; the QR stays vector. Studio blocks incomplete selections, impossible grids, unreadable or undersized codes and answers that do not fit. Exports are limited to 1,000 cards at a time. Very large individual card surfaces are rejected to keep browser memory bounded. Settings live in the edition and round-trip through `.flipbeat` backups.
+
+## 300-card acceptance (#20)
+
+The accepted input is a creator-supplied Spotify-link CSV ([#32](https://github.com/FaWald/FlipBeat/issues/32)). With the default grid, 300 cards produce 38 sheets and 76 pages. The browser suite imports and backs up a synthetic 300-card edition, restores it in a fresh browser, exports the full PDF and decodes every front. It checks sheet and page counts, placement and mirrored back slots. Synthetic IDs verify the digital workflow; they are not intended to open catalog recordings.
+
+The physical check is pending. Record the Studio revision and browser, printer, paper and settings, measured size and alignment, Android model/OS/Player build, selected service, and the results of scanning representative printed cards with permitted real links. Attach that evidence to [#20](https://github.com/FaWald/FlipBeat/issues/20).

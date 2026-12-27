@@ -20,7 +20,7 @@ test('preview both card faces and restore edition-specific styling', async ({ pa
   await expect(back).toContainText('Été')
   await expect(back).toContainText('1984')
   await page.getByLabel('Song link', { exact: true }).fill('https://open.spotify.com/track/0123456789abcdEFGHIJKL')
-  const testQr = front.getByRole('img', { name: 'Draft test QR' })
+  const testQr = front.getByRole('img', { name: 'FlipBeat V1 QR' })
   await expect(testQr).toBeVisible()
   await expect(testQr).toHaveAttribute('viewBox', /^0 0 \d+ \d+$/)
   await page.getByLabel('Additional link').fill('https://music.apple.com/at/song/example/9876')

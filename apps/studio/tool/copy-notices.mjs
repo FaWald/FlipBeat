@@ -4,12 +4,19 @@ import { join } from 'node:path'
 const bundledPackages = [
   '@fontsource-variable/dm-sans',
   '@fontsource-variable/space-grotesk',
+  '@pdf-lib/standard-fonts',
+  '@pdf-lib/upng',
   '@zip.js/zip.js',
   'dexie',
+  'jsqr',
   'lucide-react',
+  'pako',
+  'pdf-lib',
+  'pdfjs-dist',
   'react',
   'react-dom',
   'scheduler',
+  'tslib',
 ]
 
 await copyFile('../../LICENSE', 'dist/LICENSE')
