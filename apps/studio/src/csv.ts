@@ -12,10 +12,12 @@ export type CsvRow = {
   problem?: CsvProblem
   sourceYear: string
   originalReleaseYear: string
+  originalYearCleared: boolean
   kind: string
   keepDuplicate?: boolean
 }
 const ownFormat = 'flipbeatCsvVersion'
+const originalClearedField = 'flipbeatOriginalYearCleared'
 const formula = /^(?:[\t\r\n]|\s*[=+\-@＝＋－＠])/
 
 function readRecords(text: string, separator: string) {
@@ -24,6 +26,7 @@ function readRecords(text: string, separator: string) {
   let fields: string[] = []
   let cell = ''
   let state: 'plain' | 'quoted' | 'closed' | 'broken' = 'plain'
+  let multiline = false
 
   function finishCell() {
     fields.push(cell)
@@ -38,11 +41,13 @@ function readRecords(text: string, separator: string) {
     if (rows.length > 10_001) throw new Error('records')
     record += 1
     fields = []
+    multiline = false
   }
 
   for (let index = 0; index < text.length; index += 1) {
     const character = text[index]
     if (state === 'quoted') {
+      if (character === '\n' || character === '\r') multiline = true
       if (character !== '"') cell += character
       else if (text[index + 1] === '"') {
         cell += '"'
@@ -50,7 +55,7 @@ function readRecords(text: string, separator: string) {
       } else state = 'closed'
     } else if (character === '\n' || character === '\r') {
       if (character === '\r' && text[index + 1] === '\n') index += 1
-      finishRecord(state === 'broken' ? 'csvMalformed' : undefined)
+      finishRecord(state === 'broken' ? multiline ? 'csvUnclosedQuote' : 'csvMalformed' : undefined)
     } else if (state === 'broken') {
       cell += character
     } else if (character === separator) {
@@ -64,7 +69,8 @@ function readRecords(text: string, separator: string) {
   }
 
   if (cell || fields.length || state !== 'plain') {
-    finishRecord(state === 'quoted' ? 'csvUnclosedQuote' : state === 'broken' ? 'csvMalformed' : undefined)
+    finishRecord(state === 'quoted' || (state === 'broken' && multiline) ? 'csvUnclosedQuote'
+      : state === 'broken' ? 'csvMalformed' : undefined)
   }
   return rows
 }
@@ -90,12 +96,13 @@ export function readCsv(input: string): CsvRow[] {
     const isMusic = !kind || /^(track|song)$/i.test(kind)
     const sourceYear = get('releaseYear')
     const originalYear = get('originalReleaseYear').trim()
+    const originalCleared = ownRow && get(originalClearedField) === '1'
     const songLink = get('songLink')
     const card = {
       ...newCard(),
       title: get('title'),
       artist: get('artist'),
-      releaseYear: originalYear || sourceYear,
+      releaseYear: originalCleared ? '' : originalYear || sourceYear,
       songLink: spotifyCsvLink(songLink)?.url ?? songLink,
     }
     const review = reviewCard(card)
@@ -110,22 +117,45 @@ export function readCsv(input: string): CsvRow[] {
       problem,
       sourceYear,
       originalReleaseYear: originalYear,
+      originalYearCleared: originalCleared,
       kind,
       card,
     }
   })
 }
 
-export function writeCsv(rows: CsvRow[]): string {
-  const lines = rows.map(({ card, sourceYear, originalReleaseYear, kind }) => [
-    ...[card.title, card.artist, originalReleaseYear && card.releaseYear.trim() ? sourceYear : card.releaseYear,
-      spotifyCsvLink(card.songLink)?.url ?? '', originalReleaseYear ? card.releaseYear : '', kind].map(value => {
+export function writeCsv(rows: CsvRow[]): string[] {
+  const cleared = (row: CsvRow) => (row.originalYearCleared || Boolean(row.originalReleaseYear)) && !row.card.releaseYear.trim()
+  const hasClearedYear = rows.some(cleared)
+  const header = [...csvFields, 'originalReleaseYear', 'kind', ownFormat, ...(hasClearedYear ? [originalClearedField] : [])].join(',') + '\r\n'
+  const lines = rows.map(row => {
+    const { card, sourceYear, originalReleaseYear, originalYearCleared, kind } = row
+    const hasOriginal = Boolean(originalReleaseYear) || originalYearCleared
+    const fields = [card.title, card.artist, hasOriginal ? sourceYear : card.releaseYear,
+      spotifyCsvLink(card.songLink)?.url ?? '', hasOriginal ? card.releaseYear : '', kind]
+    const escapedFields = fields.map(value => {
       const escaped = formula.test(value) || value.startsWith("'") ? `'${value}` : value
       return `"${escaped.replaceAll('"', '""')}"`
-    }),
-    '1',
-  ].join(','))
-  return `${[...csvFields, 'originalReleaseYear', 'kind', ownFormat].join(',')}\r\n${lines.join('\r\n')}\r\n`
+    })
+    return [...escapedFields, '1', ...(hasClearedYear ? [cleared(row) ? '1' : ''] : [])].join(',') + '\r\n'
+  })
+  const encoder = new TextEncoder()
+  const overhead = encoder.encode(header).length + 3 // UTF-8 BOM
+  const parts: string[] = []
+  let chunk = [header]
+  let bytes = overhead
+  for (const line of lines) {
+    const size = encoder.encode(line).length
+    if (size + overhead > maxCsvBytes) throw new Error('CSV row exceeds the export limit')
+    if (bytes + size > maxCsvBytes) {
+      parts.push(chunk.join(''))
+      chunk = [header]
+      bytes = overhead
+    }
+    chunk.push(line)
+    bytes += size
+  }
+  return [...parts, chunk.join('')]
 }
 
 export function spotifyCsvLink(link: string) {

@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import { TextWriter, Uint8ArrayReader, ZipReader } from '@zip.js/zip.js'
 import { expect, test, type Page } from '@playwright/test'
 
 const link = 'https://open.spotify.com/track/0123456789abcdefghijAB'
@@ -127,16 +128,66 @@ test('preserve a cleared original year and require a new upload for an ambiguous
   await upload(page, broken)
   await expect(page.getByRole('alert')).toContainText('cannot tell where the remaining rows begin')
   await expect(page.getByRole('button', { name: 'Download reviewed CSV' })).toBeDisabled()
+  await upload(page, `${header}\nValid,Art,1984,${link}\n"Never closed\n"Hidden",Art,1984,${link}\n`)
+  await expect(page.getByRole('alert')).toContainText('cannot tell where the remaining rows begin')
+  await page.getByLabel('Edition name').fill('Partial import')
+  await expect(page.getByRole('button', { name: 'Save reviewed cards' })).toBeDisabled()
 
   await upload(page, `${header},originalReleaseYear\nRemaster,Artist,2020,${link},1984`)
   const year = page.getByLabel('Release year · row 2', { exact: true })
   await year.fill('')
   const downloading = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download reviewed CSV' }).click()
-  await upload(page, await readFile(await (await downloading).path(), 'utf8'))
+  const exported = await readFile(await (await downloading).path(), 'utf8')
+  expect(exported).toContain(`"Remaster","Artist","2020","${link}",""`)
+  await upload(page, exported)
   await expect(year).toHaveValue('')
   await expect(page.getByText('Draft', { exact: true })).toBeVisible()
   await expect(page.getByLabel('Include row 2', { exact: true })).not.toBeChecked()
+})
+
+test('explicitly keeping a duplicate saves both reviewed cards in order', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Import CSV' }).click()
+  await upload(page, `${header}\nFirst,Artist,1984,${link}\nSecond,Artist,1984,${link}\n`)
+  await page.getByLabel('Edition name').fill('Kept duplicates')
+  const save = page.getByRole('button', { name: 'Save reviewed cards' })
+  await expect(save).toBeDisabled()
+  for (const checkbox of await page.getByRole('checkbox', { name: 'Keep this duplicate' }).all()) await checkbox.check()
+  await save.click()
+  await expect(page.getByRole('listitem')).toHaveText([/01.*First/, /02.*Second/])
+})
+
+test('download a large reviewed CSV as numbered reimportable parts', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Import CSV' }).click()
+  const rows = Array.from({ length: 10_000 }, (_, index) =>
+    `${index + 1} ${'x'.repeat(127)},Artist,1984,https://open.spotify.com/track/${String(index).padStart(22, '0')}`)
+  const input = [header, ...rows].join('\n')
+  expect(Buffer.byteLength(input)).toBeLessThan(2 * 1024 * 1024)
+  await upload(page, input)
+  await expect(page.getByText('Included rows: 10000 / 10000')).toBeVisible()
+  const pending = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download reviewed CSV' }).click()
+  const download = await pending
+  expect(download.suggestedFilename()).toBe('flipbeat-reviewed.zip')
+  const zip = new ZipReader(new Uint8ArrayReader(new Uint8Array(await readFile(await download.path()))))
+  try {
+    const parts = await zip.getEntries()
+    expect(parts.map(part => part.filename)).toEqual(['flipbeat-reviewed-01.csv', 'flipbeat-reviewed-02.csv'])
+    let start = 1
+    for (const part of parts) {
+      if (part.directory) throw new Error('Expected a CSV file')
+      const text = await part.getData(new TextWriter())
+      expect(Buffer.byteLength(text)).toBeLessThanOrEqual(2 * 1024 * 1024)
+      const count = text.trimEnd().split('\n').length - 1
+      await upload(page, text)
+      await expect(page.getByText(`Included rows: ${count} / ${count}`)).toBeVisible()
+      await expect(page.getByLabel('Title · row 2', { exact: true })).toHaveValue(new RegExp(`^${start} `))
+      start += count
+    }
+    expect(start).toBe(10_001)
+  } finally { await zip.close() }
 })
 
 test('review Spotify links locally, then restore the saved edition independently', async ({ page, browser }) => {

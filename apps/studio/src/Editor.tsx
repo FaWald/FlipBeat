@@ -129,16 +129,21 @@ function CardEditor({ card, update, edition, save, destinations, duplicate, remo
   const t = useText()
   const [destinationId, setDestination] = useState('')
   const [copied, setCopied] = useState(false)
+  const [linkInputs, setLinkInputs] = useState<Partial<Record<'songLink' | 'additionalLink', string>>>({})
   const destination = destinations.find(item => item.id === destinationId)
   function linkField(field: 'songLink' | 'additionalLink', label: string) {
-    const value = card[field] ?? ''
+    const value = linkInputs[field] ?? card[field] ?? ''
     return <label>{label}<input type="url" placeholder="https://" value={value}
-      onChange={event => update({
-        ...card, [field]: event.target.value, sameRecording: false, needsLinkReview: false,
-      })}
+      onChange={event => {
+        const raw = event.target.value
+        const link = readSongLink(raw)
+        const nextInputs = { ...linkInputs, [field]: raw }
+        setLinkInputs(nextInputs)
+        update({ ...card, [field]: link?.url ?? '', sameRecording: false,
+          needsLinkReview: Object.values(nextInputs).some(input => input?.trim() && !readSongLink(input)) })
+      }}
       onBlur={() => {
-        const canonical = readSongLink(value)?.url
-        if (canonical && canonical !== value) update({ ...card, [field]: canonical })
+        if (!value.trim() || readSongLink(value)) setLinkInputs(current => ({ ...current, [field]: undefined }))
       }} />
     </label>
   }

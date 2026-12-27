@@ -25,6 +25,13 @@ test('check both target services and keep explicitly excluded cards editable', a
   await page.getByRole('checkbox', { name: 'Apple Music' }).check()
   await expect(page.getByText('Apple Music: 0 / 1')).toBeVisible()
   await page.getByRole('button', { name: 'Edit Example' }).click()
+  await page.getByLabel('Additional link').fill('https://spotify.link/unresolved')
+  await expect(page.getByText('Use a full Spotify or Apple Music track link.')).toBeVisible()
+  await expect(page.getByText('Saved locally')).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: /Evening set/ }).click()
+  await expect(page.getByLabel('Additional link')).toHaveValue('')
+  await expect(page.getByText('Use a full Spotify or Apple Music track link.')).toBeVisible()
   for (const invalid of ['https://spotify.link/example', 'https://open.spotify.com/playlist/example',
     'https://music.apple.com/at/album/example/123', `${apple}&i=789`]) {
     await page.getByLabel('Additional link').fill(invalid)

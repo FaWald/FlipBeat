@@ -23,6 +23,7 @@ export function CsvImport({ editions, confirm, close }: {
   const [rows, setRows] = useState<CsvRow[]>([])
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [name, setName] = useState('')
   const [comparisonId, setComparison] = useState('')
   const [page, setPage] = useState(0)
@@ -80,19 +81,32 @@ export function CsvImport({ editions, confirm, close }: {
     setRows(current => current.map(row => row.record === record ? { ...row, ...patch } : row))
   }
 
-  function downloadReviewed() {
-    const text = writeCsv(included)
-    if (new Blob(['\uFEFF', text]).size > maxCsvBytes) {
-      setError(t.csvExportSize)
-      return
-    }
+  async function downloadReviewed() {
     setError('')
-    downloadCsv('flipbeat-reviewed.csv', text)
+    setExporting(true)
+    try {
+      const parts = writeCsv(included)
+      if (parts.length === 1) {
+        downloadCsv('flipbeat-reviewed.csv', parts[0])
+        return
+      }
+      const { BlobWriter, TextReader, ZipWriter } = await import('@zip.js/zip.js')
+      const zip = new ZipWriter(new BlobWriter('application/zip'), { level: 0, useWebWorkers: false })
+      for (const [index, part] of parts.entries()) {
+        const number = String(index + 1).padStart(2, '0')
+        await zip.add(`flipbeat-reviewed-${number}.csv`, new TextReader(`\uFEFF${part}`))
+      }
+      downloadFile('flipbeat-reviewed.zip', await zip.close())
+    } catch {
+      setError(t.csvExportSize)
+    } finally {
+      setExporting(false)
+    }
   }
 
   return (
     <main className="wrap">
-      <button className="back" onClick={close}><ArrowLeft />{t.cancel}</button>
+      <button className="back" disabled={exporting} onClick={close}><ArrowLeft />{t.cancel}</button>
       <section className="panel csv-import">
         <h1>{t.csvImport}</h1>
         <p>{t.csvHelp}</p>
@@ -100,7 +114,7 @@ export function CsvImport({ editions, confirm, close }: {
           <button onClick={() => downloadCsv('flipbeat-example.csv', example)}><Download />{t.csvExample}</button>
         </div>
         <label>{t.csvFile}
-          <input type="file" accept=".csv,text/csv" disabled={loading} onChange={event => {
+          <input type="file" accept=".csv,text/csv" disabled={loading || exporting} onChange={event => {
             const file = event.currentTarget.files?.[0]
             event.currentTarget.value = ''
             if (file) void load(file)
@@ -176,10 +190,10 @@ export function CsvImport({ editions, confirm, close }: {
           {duplicatesNeedReview && <p className="issues" role="status">{t.csvResolveDuplicates}</p>}
           {unclosedQuote && <p className="issues" role="alert">{t.csvUnclosedQuote}</p>}
           <div className="item-actions">
-            <button disabled={!included.length || blocked} onClick={downloadReviewed}>
+            <button disabled={!included.length || blocked || exporting} onClick={() => void downloadReviewed()}>
               <Download />{t.csvDownload}
             </button>
-            <button className="primary" disabled={!included.length || blocked || !name.trim()} onClick={() =>
+            <button className="primary" disabled={!included.length || blocked || exporting || !name.trim()} onClick={() =>
               confirm({
                 ...newEdition(name.trim(), included.map(({ card }) => ({
                   ...card,

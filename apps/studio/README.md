@@ -14,9 +14,13 @@ Open the localhost URL Vite prints. Name an edition, add a card per recording, a
 
 Add `originalReleaseYear` if `releaseYear` describes a reissue; when present, Studio suggests the original year for the card. Optional `kind` can be empty, `track` or `song`; other values appear as unsupported rows. Correct invalid links, confirm or exclude duplicates, and select incomplete rows explicitly to keep them as drafts. Save a new independent edition in CSV order with Spotify selected as the target service, or download the reviewed CSV without changing any saved edition. Studio recognizes its own spreadsheet-safe CSV format when you import it again.
 
+If CSV quoting and escaping would take the reviewed file over 2 MB, Studio downloads a ZIP of numbered CSV parts instead. Unzip and import each part separately; each part has the same header, and their row order follows the reviewed list.
+
 Studio checks link syntax locally. It does not contact Spotify, require credentials, or verify catalog availability or permissions. You are responsible for having the rights to use, print and share the data you import. Live Spotify playlist import is not part of v1.0.
 
 Use **Print review** to choose target services and check all selected cards before printing. Provide a full Spotify or Apple Music track link; Studio does not resolve short links or contact providers. With two target services, confirm that both links point to the same recording. Excluding a card does not delete it. Choose paper, card dimensions and binding, then download a two-sided calibration sheet and a combined or individual-page PDF export. See the [printing checklist](../../docs/studio-printing.md).
+
+While editing, Studio shows rejected link text so you can correct it. Only validated links are saved; a rejected link remains flagged after reopening the card.
 
 Complete cards show a [FlipBeat V1 QR](../../docs/card-qr-v1.md) in the preview. A two-service preview also requires confirmation that both links point to the same recording. The PDF encodes only the selected target services and Studio decodes every rendered front before download.
 
