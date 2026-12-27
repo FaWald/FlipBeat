@@ -73,7 +73,7 @@ void main() {
       await tap(tester, 'Start game');
       final invalid = {
         for (final file in examples) ...file['invalid'] as List<dynamic>,
-    };
+      };
       for (final payload in invalid) {
         final before = phone.requests.length;
         phone.frame([payload as String]);

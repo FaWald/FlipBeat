@@ -2,6 +2,7 @@ import type { FileEntry } from '@zip.js/zip.js'
 import { defaultDesign, defaultPrintSettings, reviewCard, reviewPrint, type Card, type CardDesign, type Edition, type PrintSettings } from './model'
 import { readSongLink, services, type MusicService } from './songLinks'
 import { readEditionLogo } from './editionLogo'
+import { validPrintDimension } from './printDimensions'
 
 const manifestPath = 'manifest.json'
 const tracksPath = 'tracks.json'
@@ -98,16 +99,10 @@ function validateDesign(value: unknown): CardDesign {
 
 function validatePrint(options: Record<string, unknown>): PrintSettings {
   const { paperWidthMm, paperHeightMm, cardWidthMm, cardHeightMm, marginMm, gapMm, bleedMm, cropMarks, binding, output } = options
-  function dimension(value: unknown, min: number, max: number): asserts value is number {
-    assert(typeof value === 'number' && Number.isFinite(value) && value >= min && value <= max)
-  }
-  dimension(paperWidthMm, 1, 2000)
-  dimension(paperHeightMm, 1, 2000)
-  dimension(cardWidthMm, 1, 2000)
-  dimension(cardHeightMm, 1, 2000)
-  dimension(marginMm, 0, 2000)
-  dimension(gapMm, 0, 2000)
-  dimension(bleedMm, 0, 5)
+  assert(validPrintDimension('paperWidthMm', paperWidthMm) && validPrintDimension('paperHeightMm', paperHeightMm)
+    && validPrintDimension('cardWidthMm', cardWidthMm) && validPrintDimension('cardHeightMm', cardHeightMm)
+    && validPrintDimension('marginMm', marginMm) && validPrintDimension('gapMm', gapMm)
+    && validPrintDimension('bleedMm', bleedMm))
   assert(typeof cropMarks === 'boolean' && (binding === 'longEdge' || binding === 'shortEdge'))
   assert(output === 'combined' || output === 'individual')
   return { paperWidthMm, paperHeightMm, cardWidthMm, cardHeightMm, marginMm, gapMm, bleedMm, cropMarks, binding, output }

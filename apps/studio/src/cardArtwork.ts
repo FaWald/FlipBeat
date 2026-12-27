@@ -6,9 +6,9 @@ const palettes = {
   paper: { background: '#fff1d2', ink: '#17172c', accent: '#492ca0' },
 }
 
-export async function cardArtwork(design: CardDesign = defaultDesign, logo?: Blob) {
+export async function cardArtwork(design: CardDesign = defaultDesign, logo?: Blob, dpi = 300, text = 'FlipBeat') {
   const font = design.font === 'display' ? 'Space Grotesk Variable' : 'DM Sans Variable'
-  await document.fonts.load(`700 16px '${font}'`)
+  await document.fonts.load(`700 16px '${font}'`, text)
   const bitmap = logo ? await createImageBitmap(logo) : undefined
   const colors = palettes[design.colors]
   const canvas = document.createElement('canvas')
@@ -19,8 +19,8 @@ export async function cardArtwork(design: CardDesign = defaultDesign, logo?: Blo
     const { cardWidthMm, cardHeightMm, bleedMm } = settings
     const fullWidth = cardWidthMm + 2 * bleedMm
     const fullHeight = cardHeightMm + 2 * bleedMm
-    canvas.width = Math.ceil(fullWidth * 300 / 25.4)
-    canvas.height = Math.ceil(fullHeight * 300 / 25.4)
+    canvas.width = Math.max(1, Math.ceil(fullWidth * dpi / 25.4))
+    canvas.height = Math.max(1, Math.ceil(fullHeight * dpi / 25.4))
     context.setTransform(canvas.width / fullWidth, 0, 0, canvas.height / fullHeight, 0, 0)
     context.fillStyle = colors.background
     context.fillRect(0, 0, fullWidth, fullHeight)

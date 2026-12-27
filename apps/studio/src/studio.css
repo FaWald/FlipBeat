@@ -141,8 +141,15 @@ em { font: 700 12px 'DM Sans Variable',sans-serif; background: #fff0d4; color: #
 .qr-space { width: 56%; aspect-ratio: 1; border: 2px dashed currentColor; border-radius: 10px;
   background: white; color: var(--ink); display: grid; place-items: center; padding: 4cqw; font-size: 6cqw }
 .scannable .qr-code { width: 56%; aspect-ratio: 1; height: auto; flex-shrink: 0; align-self: center }
+.scannable, .answer { position: relative; overflow: hidden }
+.face-description { display: contents }
+.face-description.visually-hidden { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+.card-faces .scannable.rendered-face, .card-faces .answer.rendered-face { border: 0; padding: 0 }
+.card-faces .face-artwork { position: absolute; inset: 0; width: 100%; max-width: none; height: 100%; object-fit: fill }
+.scannable .qr-code, .rendered-face .qr-space { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%) }
 .print-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-block: 12px }
-.print-options label { min-width: 0 }
+.print-options label:not(.check-option) { display: grid; align-content: start; gap: 4px }
+.print-options label:not(.check-option) :is(input, select) { width: 100%; min-width: 0 }
 .stack .answer, .stack .scannable { align-items: start; text-align: left; border: 5cqw solid var(--card-accent) }
 .stack .answer strong { order: -1 }
 .stack .qr-space { align-self: center; text-align: center }

@@ -2,9 +2,9 @@ import { PDFDocument, StandardFonts, rgb, type PDFPage } from 'pdf-lib'
 import { reviewPrint, type Edition, type PrintSettings } from './model'
 import { printCardCode } from './cardCode'
 import { cardArtwork } from './cardArtwork'
-import { maxPrintCards, minQrModuleMm, mmToPoints, printLayout, qrSizeMm } from './printLayout'
+import { exceedsPrintBudget, minQrModuleMm, mmToPoints, printLayout, qrSizeMm } from './printLayout'
 import { qrSymbol } from './qrSymbol'
-import { verifyPdfQrs } from './verifyPdfQrs'
+import type { PdfQr } from './verifyPdfQrs'
 
 export class PrintError extends Error {
   constructor(readonly kind: 'layout' | 'selection' | 'limit' | 'qr' | 'artwork', readonly card?: string) {
@@ -40,7 +40,7 @@ export async function exportPrintPdf(edition: Edition, settings: PrintSettings, 
   const document = await PDFDocument.create()
   const { paperWidthMm, paperHeightMm, cardWidthMm, cardHeightMm, bleedMm } = settings
   const addPage = () => document.addPage([points(paperWidthMm), points(paperHeightMm)])
-  const verified: Parameters<typeof verifyPdfQrs>[1] = []
+  const codesToVerify: PdfQr[] = []
   if (calibrationInstructions !== undefined) {
     const font = await document.embedFont(StandardFonts.HelveticaBold)
     const slots = [...new Set([0, layout.columns - 1, (layout.rows - 1) * layout.columns, layout.perSheet - 1])]
@@ -59,21 +59,39 @@ export async function exportPrintPdf(edition: Edition, settings: PrintSettings, 
         page.drawText(label, { font, size: Math.min(18, points(cardWidthMm / 4)),
           x: points(x + cardWidthMm / 4), y: points(paperHeightMm - y - cardHeightMm / 3) })
       })
-      const size = Math.min(9, points(paperWidthMm * 0.94) * 9 / font.widthOfTextAtSize(calibrationInstructions, 9))
-      const instructionY = Math.min(points(2), (points(paperHeightMm) - size) / 2)
-      const x = (points(paperWidthMm) - font.widthOfTextAtSize(calibrationInstructions, size)) / 2
-      page.drawRectangle({ x: Math.max(0, x - 2), y: Math.max(0, instructionY - 2), width: points(paperWidthMm) - 2 * Math.max(0, x - 2), height: size + 4, color: white })
-      page.drawText(calibrationInstructions, { font, size, x, y: instructionY })
+      const top = Math.min(...slots.map(slot => layout.position(slot, back).y)) - bleedMm - (settings.cropMarks ? 2.5 : 0)
+      const bottom = paperHeightMm - Math.max(...slots.map(slot => layout.position(slot, back).y))
+        - cardHeightMm - bleedMm - (settings.cropMarks ? 2.5 : 0)
+      const clearSpace = points(Math.max(top, bottom))
+      const size = Math.min(9, points(paperWidthMm * 0.94) * 9 / font.widthOfTextAtSize(calibrationInstructions, 9), clearSpace - 3)
+      // On tight sheets use the first calibration card's lower interior.
+      if (size >= 5) {
+        const baseline = (clearSpace - size) / 2
+        const y = bottom >= top ? baseline : points(paperHeightMm) - size - baseline
+        const x = (points(paperWidthMm) - font.widthOfTextAtSize(calibrationInstructions, size)) / 2
+        page.drawText(calibrationInstructions, { font, size, x, y })
+      } else {
+        const card = layout.position(slots[0], back)
+        const insideSize = Math.min(8, points(cardWidthMm * 0.88) * 9 / font.widthOfTextAtSize(calibrationInstructions, 9),
+          points(cardHeightMm / 5))
+        if (insideSize >= 5) page.drawText(calibrationInstructions, {
+          font, size: insideSize,
+          x: points(card.x + cardWidthMm / 2) - font.widthOfTextAtSize(calibrationInstructions, insideSize) / 2,
+          y: points(paperHeightMm - card.y - cardHeightMm * 0.9),
+        })
+      }
     }
   } else {
     const review = reviewPrint(edition)
     if (!review.ready) throw new PrintError('selection')
-    if (review.selected.length > maxPrintCards) throw new PrintError('limit')
+    if (exceedsPrintBudget(review.selected.length, settings)) throw new PrintError('limit')
     const symbolMm = qrSizeMm(settings)
-    const artwork = await cardArtwork(edition.design, edition.logo)
+    const text = review.selected.map(({ card }) => `${card.title} ${card.artist} ${card.releaseYear}`).join(' ')
+    const artwork = await cardArtwork(edition.design, edition.logo, 300, `FlipBeat ${text}`)
     try {
       const frontArt = await artwork.face(settings)
       const frontImage = await document.embedPng(await frontArt!.arrayBuffer())
+      await frontImage.embed()
       for (let offset = 0; offset < review.selected.length; offset += layout.perSheet) {
         const front = addPage()
         const pageNumber = document.getPageCount()
@@ -87,6 +105,8 @@ export async function exportPrintPdf(edition: Edition, settings: PrintSettings, 
           const answer = await artwork.face(settings, card)
           if (!answer) throw new PrintError('artwork', card.title)
           const answerImage = await document.embedPng(await answer.arrayBuffer())
+          // Release decoded image buffers before creating the next card.
+          await answerImage.embed()
           const frontPosition = layout.position(slot)
           const backPosition = layout.position(slot, true)
           for (const [page, position, image] of [[front, frontPosition, frontImage], [back, backPosition, answerImage]] as const) {
@@ -102,19 +122,25 @@ export async function exportPrintPdf(edition: Edition, settings: PrintSettings, 
             width: points(symbolMm), height: points(symbolMm), color: white })
           front.drawSvgPath(symbol.path, { x: points(x), y: points(paperHeightMm - y),
             scale: points(symbolMm) / symbol.size, color: black })
-          verified.push({ page: pageNumber, x: points(x), y: points(y), size: points(symbolMm), payload, card: card.title })
+          codesToVerify.push({ page: pageNumber, x: points(x), y: points(y), size: points(symbolMm), payload, card: card.title })
         }
       }
     } finally {
       artwork.dispose()
     }
   }
-  const bytes = await document.save()
-  if (verified.length) {
-    const problem = await verifyPdfQrs(bytes, verified)
-    if (problem !== undefined) throw new PrintError('qr', problem)
+  async function checkQrs(bytes: Uint8Array, codes: PdfQr[]) {
+    if (codes.length) {
+      const { verifyPdfQrs } = await import('./verifyPdfQrs')
+      const problem = await verifyPdfQrs(bytes, codes)
+      if (problem !== undefined) throw new PrintError('qr', problem)
+    }
   }
-  if (calibrationInstructions !== undefined || settings.output === 'combined') return new Blob([new Uint8Array(bytes)], { type: 'application/pdf' })
+  if (calibrationInstructions !== undefined || settings.output === 'combined') {
+    const bytes = await document.save()
+    await checkQrs(bytes, codesToVerify)
+    return new Blob([new Uint8Array(bytes)], { type: 'application/pdf' })
+  }
 
   const { BlobWriter, Uint8ArrayReader, ZipWriter } = await import('@zip.js/zip.js')
   const zip = new ZipWriter(new BlobWriter('application/zip'), { level: 0, useWebWorkers: false })
@@ -123,7 +149,9 @@ export async function exportPrintPdf(edition: Edition, settings: PrintSettings, 
     const [page] = await output.copyPages(document, [index])
     output.addPage(page)
     const number = String(index + 1).padStart(3, '0')
-    await zip.add(`page-${number}-${index % 2 === 0 ? 'front' : 'back'}.pdf`, new Uint8ArrayReader(await output.save()))
+    const bytes = await output.save()
+    await checkQrs(bytes, codesToVerify.filter(code => code.page === index + 1).map(code => ({ ...code, page: 1 })))
+    await zip.add(`page-${number}-${index % 2 === 0 ? 'front' : 'back'}.pdf`, new Uint8ArrayReader(bytes))
   }
   return zip.close()
 }

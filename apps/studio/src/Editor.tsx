@@ -182,6 +182,7 @@ function CardEditor({ card, update, edition, save, destinations, duplicate, remo
       </>}
       </div>
       <CardPreview card={card} draft={draft} design={edition.design} logo={edition.logo}
+        targets={edition.targets} settings={edition.printSettings}
         save={design => save({ ...edition, design })} />
     </section>
   )

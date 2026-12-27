@@ -4,7 +4,7 @@ import { CardIssues } from './CardIssues'
 import { useText } from './language'
 import { defaultPrintSettings, reviewPrint, type Edition } from './model'
 import { services, serviceNames } from './songLinks'
-import { maxPrintCards, minQrModuleMm, printLayout, qrSizeMm } from './printLayout'
+import { exceedsPrintBudget, minQrModuleMm, printLayout, qrSizeMm } from './printLayout'
 import { PrintOptions } from './PrintOptions'
 import { downloadFile } from './download'
 import { printCardCode } from './cardCode'
@@ -30,7 +30,7 @@ export function PrintReview({ edition, save, close, edit }: {
     const payload = printCardCode(card, targets)
     return payload && qrSizeMm(settings) / v1QrSize(payload) < minQrModuleMm ? [card.id] : []
   }))
-  const tooMany = selected.length > maxPrintCards
+  const tooMany = exceedsPrintBudget(selected.length, settings)
   const canExport = ready && layout && unreadable.size === 0 && !tooMany
   const sheets = layout ? Math.ceil(selected.length / layout.perSheet) : 0
 
@@ -97,6 +97,7 @@ export function PrintReview({ edition, save, close, edit }: {
           <button className="primary" onClick={() => void exportPdf()} disabled={busy || !canExport}>{t.downloadPdf}</button>
           <button onClick={() => void exportPdf(true)} disabled={busy || !layout}>{t.downloadCalibration}</button>
         </div>
+        <p>{t.calibrationInstructions} {settings.binding === 'longEdge' ? t.longEdge : t.shortEdge}.</p>
         <ul className="print-cards">
           {cards.map(({ card, included, missingTargets, needsConfirmation }) => {
             const title = card.title.trim() || t.untitled

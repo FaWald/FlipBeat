@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useText } from './language'
 import type { PrintSettings } from './model'
+import { printDimensionRanges, validPrintDimension, type PrintDimension } from './printDimensions'
 
 const papers = { a4: [210, 297], a3: [297, 420], letter: [215.9, 279.4] } as const
 const dimensions = ['cardWidthMm', 'cardHeightMm', 'marginMm', 'gapMm', 'bleedMm'] as const
@@ -12,15 +13,14 @@ export function PrintOptions({ settings, save, disabled }: {
   const [custom, setCustom] = useState(false)
   const preset = (custom ? 'custom' : Object.entries(papers).find(([, [width, height]]) =>
     settings.paperWidthMm === width && settings.paperHeightMm === height)?.[0]) ?? 'custom'
-  function dimension(field: typeof dimensions[number] | 'paperWidthMm' | 'paperHeightMm') {
-    const min = field === 'marginMm' || field === 'gapMm' || field === 'bleedMm' ? 0 : 1
-    const max = field === 'bleedMm' ? 5 : 2000
+  function dimension(field: PrintDimension) {
+    const [min, max] = printDimensionRanges[field]
     return <label key={field}>{t[field]}
       <input type="number" min={min} max={max} step="any" defaultValue={settings[field]}
         key={`${field}-${settings[field]}`}
         onBlur={event => {
           const value = event.currentTarget.valueAsNumber
-          if (Number.isFinite(value) && value >= min && value <= max) {
+          if (validPrintDimension(field, value)) {
             if (field === 'paperWidthMm' || field === 'paperHeightMm') setCustom(true)
             if (value !== settings[field]) save({ ...settings, [field]: value })
           } else event.currentTarget.value = String(settings[field])

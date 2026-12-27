@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
 import { createCanvas } from '@napi-rs/canvas'
 import { expect, test, type Page } from '@playwright/test'
 import { PDFDocument } from 'pdf-lib'
@@ -7,7 +8,7 @@ import { Uint8ArrayReader, Uint8ArrayWriter, ZipReader } from '@zip.js/zip.js'
 import jsQR from 'jsqr'
 
 const points = (mm: number) => mm * 72 / 25.4
-const standardFontDataUrl = new URL('../node_modules/pdfjs-dist/standard_fonts/', import.meta.url).href
+const standardFontDataUrl = fileURLToPath(new URL('../node_modules/pdfjs-dist/standard_fonts/', import.meta.url)).replaceAll('\\', '/')
 
 function trackId(index: number) { return String(index).padStart(22, '0') }
 
@@ -79,6 +80,13 @@ test('export one selected card and mirror its answer into the matching A4 slot',
     expect(pixel(back, 11, 11)).toEqual([255, 255, 255])
     expect(pixel(back, 136, 11)).toEqual([53, 62, 233])
   } finally { await pdf.destroy() }
+  for (const field of ['Card width (mm)', 'Card height (mm)']) {
+    const input = page.getByLabel(field, { exact: true })
+    await input.fill('32')
+    await input.blur()
+  }
+  await expect(page.getByText('The cards are too small for readable QR codes.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Download print PDF' })).toBeDisabled()
   await page.getByRole('checkbox', { name: 'Include Été 1' }).uncheck()
   await expect(page.getByRole('button', { name: 'Download print PDF' })).toBeDisabled()
 })
@@ -131,6 +139,14 @@ test('save print settings and export short-edge calibration and separate PDF pag
       const doc = await PDFDocument.load(bytes)
       expect(doc.getPageCount()).toBe(1)
       expect(doc.getPage(0).getWidth()).toBeCloseTo(points(215.9))
+      if (index === 0 || index === 2) {
+        const single = await getDocument({ data: bytes.slice() }).promise
+        try {
+          const image = await raster(single, 1)
+          const qr = image.getImageData(Math.round(points(25) * 2), Math.round(points(25) * 2), 215, 245)
+          expect(jsQR(qr.data, qr.width, qr.height)?.data).toBe(`FLIPBEAT-V1|S:${trackId(index === 0 ? 1 : 7)}`)
+        } finally { await single.destroy() }
+      }
       if (index === 3) {
         const last = await getDocument({ data: bytes }).promise
         try {
@@ -145,14 +161,44 @@ test('save print settings and export short-edge calibration and separate PDF pag
   } finally { await zip.close() }
 })
 
+test('a tight calibration layout keeps the full trim outline', async ({ page }) => {
+  await importCards(page, 1)
+  for (const [field, value] of [['Paper width (mm)', '69'], ['Paper height (mm)', '69'], ['Margin (mm)', '2']]) {
+    const input = page.getByLabel(field, { exact: true })
+    await input.fill(value)
+    await input.blur()
+  }
+  const { bytes } = await download(page, 'Download calibration sheet')
+  const pdf = await getDocument({ data: bytes }).promise
+  try {
+    expect(pdf.numPages).toBe(2)
+    for (const number of [1, 2]) {
+      const image = await raster(pdf, number)
+      const edge = Math.round(points(67) * 2)
+      const center = Math.round(points(34.5) * 2)
+      const trim = image.getImageData(center - 2, edge - 2, 4, 5).data
+      expect(trim.some((value, index) => index % 4 !== 3 && value < 150)).toBe(true)
+    }
+  } finally { await pdf.destroy() }
+})
+
 test('verify every V1 QR in the restored 300-card PDF and the mirrored back slots', async ({ page }) => {
-  test.setTimeout(180_000)
+  test.setTimeout(240_000)
   const external: string[] = []
   page.on('request', request => {
     if (/^https?:/.test(request.url()) && new URL(request.url()).hostname !== '127.0.0.1') external.push(request.url())
   })
   await importCards(page, 300)
+  async function setTrialPrintSettings(tab: Page) {
+    for (const [field, value] of [['Margin (mm)', '11'], ['Gap (mm)', '3']]) {
+      const input = tab.getByLabel(field, { exact: true })
+      await input.fill(value)
+      await input.blur()
+    }
+  }
+  await setTrialPrintSettings(page)
   await page.getByRole('button', { name: 'Back to cards' }).click()
+  await page.getByLabel('Card colors').selectOption('dusk')
   await expect(page.getByText('Saved locally')).toBeVisible()
   const archive = await download(page, 'Download .flipbeat backup')
   const clean = await page.context().browser()!.newContext({ locale: 'en-US' })
@@ -166,6 +212,9 @@ test('verify every V1 QR in the restored 300-card PDF and the mirrored back slot
       name: 'print.flipbeat', mimeType: 'application/zip', buffer: Buffer.from(archive.bytes),
     })
     await restored.getByRole('button', { name: 'Print review' }).click()
+    await expect(restored.getByLabel('Gap (mm)')).toHaveValue('3')
+    await expect(restored.getByLabel('Margin (mm)')).toHaveValue('11')
+    await expect(restored.getByText('Spotify: 300 / 300')).toBeVisible()
     await expect(restored.getByText(/Sheets: 38.*PDF pages: 76/)).toBeVisible()
     const { bytes } = await download(restored, 'Download print PDF')
     const pdf = await getDocument({ data: bytes }).promise
@@ -177,20 +226,22 @@ test('verify every V1 QR in the restored 300-card PDF and the mirrored back slot
         const back = await raster(pdf, 2 * index + 2)
         const placed = Math.min(8, 300 - index * 8)
         for (let slot = 0; slot < 8; slot += 1) {
-          const x = 10 + slot % 2 * 67
-          const y = 10 + Math.floor(slot / 2) * 67
+          const x = 11 + slot % 2 * 68
+          const y = 11 + Math.floor(slot / 2) * 68
           const present = slot < placed
           if (present) expect(decodeCard(front, x, y)).toBe(`FLIPBEAT-V1|S:${trackId(index * 8 + slot + 1)}`)
           else expect(pixel(front, x + 1, y + 1)).toEqual([255, 255, 255])
-          expect(pixel(back, 210 - x - 65 + 1, y + 1)).toEqual(present ? [53, 62, 233] : [255, 255, 255])
+          expect(pixel(back, 210 - x - 65 + 1, y + 1)).toEqual(present ? [47, 31, 62] : [255, 255, 255])
         }
-        if (index === 37) lastAnswer = answerPixels(back, 68, 77)
+        if (index === 37) lastAnswer = answerPixels(back, 66, 79)
       }
-      // Independently print the final answer alone in the same physical slot and
+      // Print the final answer in a separate edition, in the same physical slot,
       // compare its artwork; checking the colors alone cannot detect swapped answers.
       const reference = await clean.newPage()
       await importCards(reference, 4)
+      await setTrialPrintSettings(reference)
       await reference.getByRole('button', { name: 'Back to cards' }).click()
+      await reference.getByLabel('Card colors').selectOption('dusk')
       await reference.getByRole('listitem').nth(3).getByRole('button').click()
       await reference.getByLabel('Title').fill('Été 300')
       await reference.getByLabel('Artist').fill('Noël 300')
@@ -198,7 +249,7 @@ test('verify every V1 QR in the restored 300-card PDF and the mirrored back slot
       await reference.getByRole('button', { name: 'Print review' }).click()
       const referencePdf = await getDocument({ data: (await download(reference, 'Download print PDF')).bytes }).promise
       try {
-        const expected = answerPixels(await raster(referencePdf, 2), 68, 77)
+        const expected = answerPixels(await raster(referencePdf, 2), 66, 79)
         const different = expected.reduce((count, value, index) => count + Number(Math.abs(value - lastAnswer![index]) > 2), 0)
         expect(different / expected.length).toBeLessThan(0.001)
       } finally { await referencePdf.destroy(); await reference.close() }

@@ -20,7 +20,12 @@ void main(List<String> args) {
     };
     for (final entry in cards.entries) {
       final prefix = draft ? 'draft' : 'v1';
-      writeQr('$prefix-${entry.key}-card.svg', entry.value, draft: draft);
+      writeQr(
+        '$prefix-${entry.key}-card.svg',
+        entry.value,
+        draft: draft,
+        studioSize: !draft,
+      );
     }
     return;
   }
@@ -52,7 +57,12 @@ void main(List<String> args) {
   writeQr(filename, code);
 }
 
-void writeQr(String filename, String code, {bool draft = false}) {
+void writeQr(
+  String filename,
+  String code, {
+  bool draft = false,
+  bool studioSize = false,
+}) {
   final image = QrImage(
     QrCode(
       payload: QrPayload.fromString(code),
@@ -69,6 +79,18 @@ void writeQr(String filename, String code, {bool draft = false}) {
   final label = draft
       ? '<text x="${n / 2}" y="${n + 5}" text-anchor="middle" font-family="sans-serif" font-size="1.4">FLIPBEAT DRAFT 1</text>'
       : '';
+  if (studioSize) {
+    const outer = 36.4;
+    final scale = outer / (n + 8);
+    final offset = (65 - outer) / 2;
+    File(filename).writeAsStringSync('''
+<svg xmlns="http://www.w3.org/2000/svg" width="65mm" height="65mm" viewBox="0 0 65 65">
+  <rect x=".1" y=".1" width="64.8" height="64.8" fill="white" stroke="gray" stroke-width=".2"/>
+  <path transform="translate(${offset + 4 * scale} ${offset + 4 * scale}) scale($scale)" shape-rendering="crispEdges" d="$dots"/>
+</svg>
+''');
+    return;
+  }
   File(filename).writeAsStringSync('''
 <svg xmlns="http://www.w3.org/2000/svg" width="65mm" height="65mm" viewBox="-6 -6 ${n + 12} ${n + 12}">
   <rect x="-6" y="-6" width="${n + 12}" height="${n + 12}" fill="white" stroke="gray" stroke-width=".2"/>
