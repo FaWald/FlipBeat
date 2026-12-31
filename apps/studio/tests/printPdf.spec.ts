@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { createCanvas } from '@napi-rs/canvas'
 import { expect, test, type Page } from '@playwright/test'
 import { PDFDocument } from 'pdf-lib'
-import { getDocument, type PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { TextWriter, Uint8ArrayReader, Uint8ArrayWriter, ZipReader } from '@zip.js/zip.js'
 import jsQR from 'jsqr'
+import { raster } from './pdfRaster'
 
 const points = (mm: number) => mm * 72 / 25.4
 const standardFontDataUrl = fileURLToPath(new URL('../node_modules/pdfjs-dist/standard_fonts/', import.meta.url)).replaceAll('\\', '/')
@@ -33,16 +33,6 @@ async function download(page: Page, name: string) {
   await page.getByRole('button', { name, exact: true }).click()
   const file = await pending
   return { bytes: new Uint8Array(await readFile(await file.path())), filename: file.suggestedFilename() }
-}
-
-async function raster(pdf: PDFDocumentProxy, number: number) {
-  const page = await pdf.getPage(number)
-  const viewport = page.getViewport({ scale: 2 })
-  const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height))
-  const context = canvas.getContext('2d')
-  await page.render({ canvasContext: context as unknown as CanvasRenderingContext2D, canvas: canvas as unknown as HTMLCanvasElement, viewport }).promise
-  page.cleanup()
-  return context
 }
 
 function decodeCard(context: Awaited<ReturnType<typeof raster>>, x: number, y: number, width = 65, height = width) {

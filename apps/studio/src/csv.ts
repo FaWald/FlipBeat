@@ -2,6 +2,7 @@ import { newCard, reviewCard, type Card } from './model'
 import { readSongLink } from './songLinks'
 
 export const csvFields = ['title', 'artist', 'releaseYear', 'songLink'] as const
+type CsvField = typeof csvFields[number]
 export const maxCsvBytes = 2 * 1024 * 1024
 export type CsvProblem = 'csvColumns' | 'csvKind' | 'csvMalformed' | 'csvUnclosedQuote'
 export type CsvRow = {
@@ -24,15 +25,20 @@ const exportifyFields = [
   { title: 'Track-Name', artist: 'Künstlername(n)', releaseYear: 'Veröffentlichungsdatum des Albums', songLink: 'Track-URI' },
 ]
 
+function requiredColumns(find: (field: CsvField) => number) {
+  const indices = { title: find('title'), artist: find('artist'), releaseYear: find('releaseYear'), songLink: find('songLink') }
+  if (Object.values(indices).every(index => index !== -1)) return indices
+}
+
 function exportifyColumns(columns: string[]) {
   const normalized = columns.map(field => field.normalize('NFC').toLowerCase())
   for (const fields of exportifyFields) {
-    const indices = csvFields.map(field => {
+    const indices = requiredColumns(field => {
       const key = fields[field].toLowerCase()
       const index = normalized.indexOf(key)
       return index === normalized.lastIndexOf(key) ? index : -1
     })
-    if (!indices.includes(-1)) return indices
+    if (indices) return indices
   }
 }
 
@@ -106,11 +112,10 @@ export function readCsv(input: string): CsvRow[] {
   const [header, ...records] = readRecords(text, firstLine.includes(';') && !firstLine.includes(',') ? ';' : ',')
   const columns = header?.fields.map(field => field.trim()) ?? []
   if (header?.quotingProblem || new Set(columns).size !== columns.length) throw new Error('header')
-  const flipbeat = csvFields.map(field => columns.indexOf(field))
-  const exportify = flipbeat.includes(-1)
-  const indices = exportify ? exportifyColumns(columns) : flipbeat
+  const flipbeat = requiredColumns(field => columns.indexOf(field))
+  const exportify = !flipbeat
+  const indices = flipbeat ?? exportifyColumns(columns)
   if (!indices) throw new Error('header')
-  const [titleIndex, artistIndex, yearIndex, linkIndex] = indices
   const yearHint = exportify ? 'album' : 'original'
 
   return records.map(({ fields, record, quotingProblem }) => {
@@ -123,17 +128,17 @@ export function readCsv(input: string): CsvRow[] {
 
     const kind = exportify ? 'track' : get(columns.indexOf('kind')).trim()
     const isMusic = !kind || /^(track|song)$/i.test(kind)
-    const year = get(yearIndex)
+    const year = get(indices.releaseYear)
     const sourceYear = exportify ? albumReleaseYear(year) : year
     const originalYear = exportify ? '' : get(columns.indexOf('originalReleaseYear')).trim()
     const originalCleared = ownRow && get(columns.indexOf(originalClearedField)) === '1'
-    const reference = get(linkIndex)
+    const reference = get(indices.songLink)
     const trackId = exportify ? /^spotify:track:([a-zA-Z0-9]{22})$/.exec(reference.trim())?.[1] : undefined
     const songLink = trackId ? `https://open.spotify.com/track/${trackId}` : reference
     const card = {
       ...newCard(),
-      title: get(titleIndex),
-      artist: get(artistIndex),
+      title: get(indices.title),
+      artist: get(indices.artist),
       releaseYear: originalCleared ? '' : originalYear || sourceYear,
       songLink: spotifyCsvLink(songLink)?.url ?? songLink,
     }
@@ -163,8 +168,9 @@ export function writeCsv(rows: CsvRow[]): string[] {
   const lines = rows.map(row => {
     const { card, sourceYear, originalReleaseYear, originalYearCleared, kind } = row
     const hasOriginal = Boolean(originalReleaseYear) || originalYearCleared
-    const fields = [card.title, card.artist, hasOriginal ? sourceYear : card.releaseYear,
-      spotifyCsvLink(card.songLink)?.url ?? '', hasOriginal ? card.releaseYear : '', kind]
+    const values = { title: card.title, artist: card.artist, releaseYear: hasOriginal ? sourceYear : card.releaseYear,
+      songLink: spotifyCsvLink(card.songLink)?.url ?? '' }
+    const fields = [...csvFields.map(field => values[field]), hasOriginal ? card.releaseYear : '', kind]
     const escapedFields = fields.map(value => {
       const escaped = formula.test(value) || value.startsWith("'") ? `'${value}` : value
       return `"${escaped.replaceAll('"', '""')}"`

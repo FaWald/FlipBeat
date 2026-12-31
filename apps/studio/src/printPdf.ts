@@ -2,7 +2,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFPage } from 'pdf-lib'
 import { reviewPrint, type Edition, type PrintSettings } from './model'
 import { printCardCode } from './cardCode'
 import { cardArtwork } from './cardArtwork'
-import { exceedsPrintBudget, minQrModuleMm, mmToPoints, printLayout, qrSizeMm } from './printLayout'
+import { exceedsPrintBudget, minQrModuleMm, mmToPoints, printLayout, printOutput, qrSizeMm, sheetNumberSize } from './printLayout'
 import { packageManualDuplex } from './manualDuplexPdf'
 import { qrSymbol } from './qrSymbol'
 import type { PdfQr } from './verifyPdfQrs'
@@ -39,9 +39,10 @@ export async function exportPrintPdf(edition: Edition, settings: PrintSettings, 
   const layout = printLayout(settings)
   if (!layout) throw new PrintError('layout')
   const document = await PDFDocument.create()
+  const output = printOutput(settings, calibrationInstructions !== undefined)
+  const answerDocument = output === 'manualDuplex' ? await PDFDocument.create() : document
   const { paperWidthMm, paperHeightMm, cardWidthMm, cardHeightMm, bleedMm } = settings
-  const manualDuplex = settings.mode === 'manualDuplex'
-  const addPage = () => document.addPage([points(paperWidthMm), points(paperHeightMm)])
+  const addPage = (pass = document) => pass.addPage([points(paperWidthMm), points(paperHeightMm)])
   const codesToVerify: PdfQr[] = []
   if (calibrationInstructions !== undefined) {
     const font = await document.embedFont(StandardFonts.HelveticaBold)
@@ -88,10 +89,9 @@ export async function exportPrintPdf(edition: Edition, settings: PrintSettings, 
     if (!review.ready) throw new PrintError('selection')
     if (exceedsPrintBudget(review.selected.length, settings)) throw new PrintError('limit')
     const symbolMm = qrSizeMm(settings)
-    // Number both passes above the full grid when there's room inside the printable area.
-    const numberSize = 8
-    const headerSpace = points(layout.gridTop - settings.marginMm)
-    const numberFont = manualDuplex && headerSpace >= numberSize + 4 ? await document.embedFont(StandardFonts.HelveticaBold) : undefined
+    const sheetNumber = output === 'manualDuplex' ? layout.sheetNumber : undefined
+    const frontNumberFont = sheetNumber ? await document.embedFont(StandardFonts.HelveticaBold) : undefined
+    const backNumberFont = sheetNumber ? await answerDocument.embedFont(StandardFonts.HelveticaBold) : undefined
     const text = review.selected.map(({ card }) => `${card.title} ${card.artist} ${card.releaseYear}`).join(' ')
     const artwork = await cardArtwork(edition.design, edition.logo, 300, `FlipBeat ${text}`)
     try {
@@ -101,12 +101,13 @@ export async function exportPrintPdf(edition: Edition, settings: PrintSettings, 
       for (let offset = 0; offset < review.selected.length; offset += layout.perSheet) {
         const front = addPage()
         const pageNumber = document.getPageCount()
-        const back = addPage()
-        if (numberFont) {
+        const back = addPage(answerDocument)
+        if (frontNumberFont && backNumberFont && sheetNumber) {
           const number = String(offset / layout.perSheet + 1)
-          const x = (points(paperWidthMm) - numberFont.widthOfTextAtSize(number, numberSize)) / 2
-          const y = points(paperHeightMm - settings.marginMm) - (headerSpace + numberSize) / 2
-          for (const page of [front, back]) page.drawText(number, { font: numberFont, size: numberSize, x, y })
+          const x = sheetNumber.centerX - frontNumberFont.widthOfTextAtSize(number, sheetNumberSize) / 2
+          for (const [page, font] of [[front, frontNumberFont], [back, backNumberFont]] as const) page.drawText(number, {
+            font, size: sheetNumberSize, x, y: sheetNumber.baseline,
+          })
         }
         const sheet = review.selected.slice(offset, offset + layout.perSheet)
         for (const [slot, { card }] of sheet.entries()) {
@@ -116,7 +117,7 @@ export async function exportPrintPdf(edition: Edition, settings: PrintSettings, 
           if (symbolMm / symbol.size < minQrModuleMm) throw new PrintError('qr', card.title)
           const answer = await artwork.face(settings, card)
           if (!answer) throw new PrintError('artwork', card.title)
-          const answerImage = await document.embedPng(await answer.arrayBuffer())
+          const answerImage = await answerDocument.embedPng(await answer.arrayBuffer())
           // Release decoded image buffers before creating the next card.
           await answerImage.embed()
           const frontPosition = layout.position(slot)
@@ -148,8 +149,8 @@ export async function exportPrintPdf(edition: Edition, settings: PrintSettings, 
       if (problem !== undefined) throw new PrintError('qr', problem)
     }
   }
-  if (manualDuplex && calibrationInstructions === undefined) return packageManualDuplex(document, codesToVerify, checkQrs)
-  if (calibrationInstructions !== undefined || settings.output === 'combined') {
+  if (output === 'manualDuplex') return packageManualDuplex(document, answerDocument, bytes => checkQrs(bytes, codesToVerify))
+  if (output === 'calibration' || output === 'combined') {
     const bytes = await document.save()
     await checkQrs(bytes, codesToVerify)
     return new Blob([new Uint8Array(bytes)], { type: 'application/pdf' })
@@ -158,11 +159,11 @@ export async function exportPrintPdf(edition: Edition, settings: PrintSettings, 
   const { BlobWriter, Uint8ArrayReader, ZipWriter } = await import('@zip.js/zip.js')
   const zip = new ZipWriter(new BlobWriter('application/zip'), { level: 0, useWebWorkers: false })
   for (const index of document.getPageIndices()) {
-    const output = await PDFDocument.create()
-    const [page] = await output.copyPages(document, [index])
-    output.addPage(page)
+    const individual = await PDFDocument.create()
+    const [page] = await individual.copyPages(document, [index])
+    individual.addPage(page)
     const number = String(index + 1).padStart(3, '0')
-    const bytes = await output.save()
+    const bytes = await individual.save()
     await checkQrs(bytes, codesToVerify.filter(code => code.page === index + 1).map(code => ({ ...code, page: 1 })))
     await zip.add(`page-${number}-${index % 2 === 0 ? 'front' : 'back'}.pdf`, new Uint8ArrayReader(bytes))
   }

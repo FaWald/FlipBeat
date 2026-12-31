@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useText } from './language'
 import type { PrintSettings } from './model'
 import { printDimensionRanges, validPrintDimension, type PrintDimension } from './printDimensions'
+import { printOutput } from './printLayout'
 
 const papers = { a4: [210, 297], a3: [297, 420], letter: [215.9, 279.4] } as const
 const dimensions = ['cardWidthMm', 'cardHeightMm', 'marginMm', 'gapMm', 'bleedMm'] as const
@@ -54,7 +55,7 @@ export function PrintOptions({ settings, save, disabled }: {
     })}>
       <option value="longEdge">{t.longEdge}</option><option value="shortEdge">{t.shortEdge}</option>
     </select></label>}
-    {settings.mode !== 'manualDuplex' && <label>{t.printOutput}<select value={settings.output} onChange={event => save({
+    {printOutput(settings) !== 'manualDuplex' && <label>{t.printOutput}<select value={settings.output} onChange={event => save({
       ...settings, output: event.target.value === 'individual' ? 'individual' : 'combined',
     })}>
       <option value="combined">{t.combinedPdf}</option><option value="individual">{t.individualPdfs}</option>

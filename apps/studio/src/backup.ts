@@ -52,17 +52,20 @@ function versionedCard(card: Card) {
 export async function makeBackup(edition: Edition) {
   const { targets } = reviewPrint(edition)
   if (edition.cards.length > maxCards) throw new BackupError('backupSize')
+  const design = edition.design ?? defaultDesign
+  const { mode, ...settings } = edition.printSettings ?? defaultPrintSettings
+  const schemaVersion = design.colors === 'monochrome' || mode === 'manualDuplex' || mode === 'separateSheets' ? 2 : 1
   const entries = [
-    [manifestPath, { schemaVersion: 1, editionId: edition.id, name: edition.name }],
+    [manifestPath, { schemaVersion, editionId: edition.id, name: edition.name }],
     [tracksPath, edition.cards.map(versionedCard)],
-    [layoutPath, { ...edition.design ?? defaultDesign, logo: edition.logo ? logoPath : undefined }],
-    [printPath, { targets, excludedCards: edition.excludedCards ?? [], ...edition.printSettings ?? defaultPrintSettings }],
+    [layoutPath, { ...design, logo: edition.logo ? logoPath : undefined }],
+    [printPath, { targets, excludedCards: edition.excludedCards ?? [], ...settings, mode: schemaVersion === 2 ? mode : undefined }],
   ] as const
   const data = entries.map(([path, value]) => [path, JSON.stringify(value)] as const)
   const payload = new Blob(data.map(([, text]) => text))
   if (payload.size + (edition.logo?.size ?? 0) > maxBytes) throw new BackupError('backupSize')
   const { BlobWriter, BlobReader, TextReader, ZipWriter } = await import('@zip.js/zip.js')
-  // Version 1 archives are stored without compression and contain only these JSON files.
+  // Both backup versions use these uncompressed entries and an optional PNG.
   const writer = new ZipWriter(new BlobWriter('application/zip'), { level: 0, useWebWorkers: false })
   for (const [path, text] of data) await writer.add(path, new TextReader(text))
   if (edition.logo) await writer.add(logoPath, new BlobReader(edition.logo))
@@ -130,7 +133,7 @@ export async function restoreBackup(file: Blob): Promise<Edition> {
     }
 
     const { schemaVersion, editionId, name } = object(await read(manifestPath))
-    if (schemaVersion !== 1) throw new BackupError('backupVersion')
+    if (schemaVersion !== 1 && schemaVersion !== 2) throw new BackupError('backupVersion')
     assert(typeof editionId === 'string' && uuid.test(editionId) && typeof name === 'string' && name.trim())
     const values = await read(tracksPath)
     assert(Array.isArray(values) && values.length <= maxCards)

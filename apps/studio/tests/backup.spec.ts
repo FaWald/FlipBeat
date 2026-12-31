@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
-import { Uint8ArrayWriter, TextReader, ZipWriter } from '@zip.js/zip.js'
+import { TextReader, TextWriter, Uint8ArrayReader, Uint8ArrayWriter, ZipReader, ZipWriter } from '@zip.js/zip.js'
 
 async function restore(page: Page, buffer: Buffer) {
   await page.getByLabel('Restore .flipbeat backup').setInputFiles({
@@ -57,6 +57,7 @@ test('download, restore and keep an editable backup independent', async ({ page,
     await expect(restored.getByRole('figure', { name: 'Scannable side' })).toHaveCSS('background-color', 'rgb(47, 31, 62)')
     await expect(restored.getByRole('img', { name: 'Edition logo' })).toBeVisible()
     await restored.getByRole('button', { name: 'Print review' }).click()
+    await expect(restored.getByLabel('Print mode')).toHaveValue('automaticDuplex')
     await expect(restored.getByRole('checkbox', { name: 'Apple Music' })).toBeChecked()
     await expect(restored.getByText('Paper: 210 × 297 mm · Card size: 65 × 65 mm')).toBeVisible()
     await expect(restored.getByRole('checkbox', { name: 'Include Draft' })).not.toBeChecked()
@@ -77,6 +78,41 @@ test('download, restore and keep an editable backup independent', async ({ page,
   await expect(page.getByLabel('Release year')).toHaveValue('1984')
 })
 
+test('download v2 only for settings older Studio versions cannot restore', async ({ page }) => {
+  await page.goto('/')
+  await page.getByLabel('Edition name').fill('Backup versions')
+  await page.getByRole('button', { name: 'Create edition' }).click()
+  await page.getByRole('button', { name: 'Add card' }).click()
+
+  async function expectVersion(schemaVersion: number) {
+    const pending = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Download .flipbeat backup' }).click()
+    const archive = await pending
+    const zip = new ZipReader(new Uint8ArrayReader(await readFile(await archive.path())))
+    try {
+      const entries = await zip.getEntries()
+      const manifest = entries.find(entry => entry.filename === 'manifest.json')
+      if (!manifest || manifest.directory) throw new Error('Missing backup manifest')
+      expect(JSON.parse(await manifest.getData(new TextWriter()))).toMatchObject({ schemaVersion })
+      if (schemaVersion === 1) {
+        const settings = entries.find(entry => entry.filename === 'print/settings.json')
+        if (!settings || settings.directory) throw new Error('Missing backup print settings')
+        expect(JSON.parse(await settings.getData(new TextWriter()))).not.toHaveProperty('mode')
+      }
+    } finally { await zip.close() }
+  }
+
+  for (const [mode, version] of [['manualDuplex', 2], ['separateSheets', 2], ['automaticDuplex', 1]] as const) {
+    await page.getByRole('button', { name: 'Print review' }).click()
+    await page.getByLabel('Print mode').selectOption(mode)
+    await page.getByRole('button', { name: 'Back to cards' }).click()
+    await expectVersion(version)
+  }
+
+  await page.getByLabel('Card colors').selectOption('monochrome')
+  await expectVersion(2)
+})
+
 test('reject malformed, unsupported and oversized backups without changing the library', async ({ page }) => {
   await page.goto('/')
   await page.getByLabel('Edition name').fill('Original')
@@ -85,7 +121,7 @@ test('reject malformed, unsupported and oversized backups without changing the l
   await restore(page, Buffer.from('not a ZIP'))
   await expect(page.getByRole('alert')).toContainText('Could not restore')
   const writer = new ZipWriter(new Uint8ArrayWriter(), { level: 0 })
-  await writer.add('manifest.json', new TextReader('{"schemaVersion":2}'))
+  await writer.add('manifest.json', new TextReader('{"schemaVersion":3}'))
   await restore(page, Buffer.from(await writer.close()))
   await expect(page.getByRole('alert')).toContainText('Unsupported .flipbeat version')
   const unexpected = new ZipWriter(new Uint8ArrayWriter(), { level: 0 })
