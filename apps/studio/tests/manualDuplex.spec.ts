@@ -1,10 +1,10 @@
 import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
-import { createCanvas } from '@napi-rs/canvas'
 import { expect, test, type Page } from '@playwright/test'
 import { Uint8ArrayReader, Uint8ArrayWriter, ZipReader } from '@zip.js/zip.js'
 import { getDocument, type PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import jsQR from 'jsqr'
+import { raster } from './pdfRaster'
 
 const pixelsPerMm = 6
 const standardFontDataUrl = fileURLToPath(new URL('../node_modules/pdfjs-dist/standard_fonts/', import.meta.url)).replaceAll('\\', '/')
@@ -25,14 +25,8 @@ async function download(page: Page, name: string) {
   return { bytes: new Uint8Array(await readFile(await file.path())), filename: file.suggestedFilename() }
 }
 
-async function render(pdf: PDFDocumentProxy, number: number) {
-  const page = await pdf.getPage(number)
-  const viewport = page.getViewport({ scale: pixelsPerMm * 25.4 / 72 })
-  const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height))
-  const context = canvas.getContext('2d')
-  await page.render({ canvasContext: context as unknown as CanvasRenderingContext2D, canvas: canvas as unknown as HTMLCanvasElement, viewport }).promise
-  page.cleanup()
-  return context
+function render(pdf: PDFDocumentProxy, number: number) {
+  return raster(pdf, number, pixelsPerMm * 25.4 / 72)
 }
 
 type Raster = Awaited<ReturnType<typeof render>>
@@ -103,11 +97,10 @@ async function inspectPrintPasses(page: Page, answerSlots: readonly Slot[], refe
   } finally { await zip.close() }
 }
 
-test('print the same centered sheets in two manual passes with matching scannable and answer sides', async ({ page, browser }) => {
-  test.setTimeout(120_000)
+async function openPrintReview(page: Page, count: number) {
   await page.goto('/')
   await page.getByRole('button', { name: 'Import CSV' }).click()
-  const cards = Array.from({ length: 7 }, (_, index) =>
+  const cards = Array.from({ length: count }, (_, index) =>
     `Track ${index + 1},Artist ${index + 1},${1980 + index},https://open.spotify.com/track/${trackId(index + 1)}`)
   await page.getByLabel('CSV file').setInputFiles({
     name: 'cards.csv', mimeType: 'text/csv',
@@ -116,6 +109,11 @@ test('print the same centered sheets in two manual passes with matching scannabl
   await page.getByLabel('Edition name').fill('Manual print trial')
   await page.getByRole('button', { name: 'Save reviewed cards' }).click()
   await page.getByRole('button', { name: 'Print review' }).click()
+}
+
+test('print the same centered sheets in two manual passes with matching scannable and answer sides', async ({ page, browser }) => {
+  test.setTimeout(120_000)
+  await openPrintReview(page, 7)
   const mode = page.getByRole('combobox', { name: 'Print mode', exact: true })
   await expect(mode.getByRole('option', { name: 'Manual duplex', exact: true })).toHaveAttribute('value', 'manualDuplex')
   await page.getByLabel('Card height (mm)').fill('75')
@@ -192,4 +190,57 @@ test('print the same centered sheets in two manual passes with matching scannabl
     await restored.getByLabel('Wendekante').selectOption({ label: 'Lange Kante' })
     await expect(restored.getByLabel('Wendekante')).toHaveValue('longEdge')
   } finally { await clean.close() }
+})
+
+for (const { paper, width, left, sideNumbers } of [
+  { paper: 'A4', width: 210, left: 39, sideNumbers: true },
+  { paper: 'narrow custom paper', width: 152, left: 10, sideNumbers: false },
+]) test(`keep a centered manual duplex grid and matching page order on tight ${paper}`, async ({ page }) => {
+  await openPrintReview(page, 9)
+  await page.getByLabel('Print mode').selectOption('manualDuplex')
+  await page.getByLabel('Card height (mm)').fill('67')
+  await page.getByLabel('Card height (mm)').blur()
+  if (!sideNumbers) {
+    await page.getByLabel('Paper width (mm)').fill(String(width))
+    await page.getByLabel('Paper width (mm)').blur()
+  }
+  await expect(page.getByText(/Cards per sheet: 8.*Sheets: 2.*PDF pages: 4/)).toBeVisible()
+  if (!sideNumbers) {
+    await expect(page.getByText(/use the PDF viewer’s page numbers.*keep or reorder the stack/i)).toBeVisible()
+    await page.getByRole('button', { name: 'Deutsch', exact: true }).click()
+    await expect(page.getByText(/Seitennummern im PDF-Programm/)).toBeVisible()
+    await page.getByRole('button', { name: 'English', exact: true }).click()
+  }
+
+  const archive = await download(page, manualDownload)
+  const zip = new ZipReader(new Uint8ArrayReader(archive.bytes))
+  try {
+    const files = await zip.getEntries()
+    expect(files.map(file => file.filename).sort()).toEqual(['backs.pdf', 'fronts.pdf'])
+    for (const file of files) {
+      if (file.directory) throw new Error('Expected a PDF for the print pass')
+      const pdf = await getDocument({ data: await file.getData(new Uint8ArrayWriter()), standardFontDataUrl }).promise
+      try {
+        expect(await pdf.getPageLabels()).toEqual(['1', '2'])
+        for (const sheet of [1, 2]) {
+          const text = (await (await pdf.getPage(sheet)).getTextContent()).items.filter(item => 'str' in item)
+          if (sideNumbers) {
+            expect(text.map(item => item.str)).toEqual([String(sheet)])
+            expect(text[0].transform[4]).toBeGreaterThan(10 * 72 / 25.4)
+            expect(text[0].transform[4] + text[0].width).toBeLessThan(left * 72 / 25.4)
+          } else expect(text).toHaveLength(0)
+        }
+        const scannable = file.filename === 'fronts.pdf'
+        // A 274 mm tall grid starts at 11.5 mm, with the last row ending at 285.5 mm.
+        const first = await render(pdf, 1)
+        expect(colorAt(first, left + 1, 11)).toEqual([255, 255, 255])
+        expect(colorAt(first, left + 1, 12)).toEqual([53, 62, 233])
+        expect(colorAt(first, left + 1, 285)).toEqual([53, 62, 233])
+        expect(colorAt(first, left + 1, 286)).toEqual([255, 255, 255])
+        const last = await render(pdf, 2)
+        expect(colorAt(last, left + (scannable ? 1 : 68), 12)).toEqual([53, 62, 233])
+        expect(colorAt(last, left + (scannable ? 68 : 1), 12)).toEqual([255, 255, 255])
+      } finally { await pdf.destroy() }
+    }
+  } finally { await zip.close() }
 })

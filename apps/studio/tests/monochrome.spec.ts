@@ -4,6 +4,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { Uint8ArrayReader, Uint8ArrayWriter, ZipReader } from '@zip.js/zip.js'
 import jsQR from 'jsqr'
 import { getDocument, type PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { raster } from './pdfRaster'
 
 const trackId = '0123456789abcdefghijAB'
 const payload = `FLIPBEAT-V1|S:${trackId}`
@@ -105,13 +106,7 @@ async function download(page: Page, name: string) {
 }
 
 async function pdfFace(pdf: PDFDocumentProxy, number: number, x: number, y: number) {
-  const page = await pdf.getPage(number)
-  const viewport = page.getViewport({ scale: 2 })
-  const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height))
-  const context = canvas.getContext('2d')
-  await page.render({ canvasContext: context as unknown as CanvasRenderingContext2D,
-    canvas: canvas as unknown as HTMLCanvasElement, viewport }).promise
-  page.cleanup()
+  const context = await raster(pdf, number)
   const edge = Math.floor(points(65) * 2)
   return context.getImageData(Math.round(points(x) * 2), Math.round(points(y) * 2), edge, edge)
 }
@@ -136,6 +131,64 @@ test('print the same black and white artwork as the preview, including a transpa
     expectMonochromeLogo(front)
     expectQr(front)
   } finally { await pdf.destroy() }
+})
+
+test('render emoji in monochrome in both the answer preview and the print PDF', async ({ page }) => {
+  await createEdition(page)
+  await page.getByLabel('Title').fill('🎵')
+  await page.getByLabel('Card colors').selectOption('monochrome')
+
+  function expectNeutralTitle(image: ImageData) {
+    expectGrayscale(image, 16)
+    // The title contains only the glyph: verify it wasn't removed to get a grayscale result.
+    let hasInk = false
+    for (let y = Math.floor(image.height * 0.70); y < image.height * 0.82; y += 1) {
+      for (let x = Math.floor(image.width * 0.43); x < image.width * 0.57; x += 1) {
+        if (image.data[(y * image.width + x) * 4] < 180) hasInk = true
+      }
+    }
+    expect(hasInk).toBe(true)
+  }
+
+  expectNeutralTitle(await previewFace(page, 'Answer side'))
+  await page.getByRole('button', { name: 'Print review' }).click()
+  const bytes = await download(page, 'Download print PDF')
+  const pdf = await getDocument({ data: new Uint8Array(bytes) }).promise
+  try {
+    expectNeutralTitle(await pdfFace(pdf, 2, 135, 10))
+  } finally { await pdf.destroy() }
+})
+
+test('keep an all-white transparent logo visible as a black silhouette on white cards', async ({ page }) => {
+  await createEdition(page)
+  const logo = createCanvas(32, 16)
+  const context = logo.getContext('2d')
+  context.fillStyle = '#ffffff'
+  context.fillRect(8, 0, 16, 16)
+  await page.getByLabel('Shareable PNG logo').setInputFiles({
+    name: 'white-logo.png', mimeType: 'image/png', buffer: logo.toBuffer('image/png'),
+  })
+  await expect(page.getByRole('button', { name: 'Remove logo' })).toBeVisible()
+  await page.getByLabel('Card colors').selectOption('monochrome')
+
+  function expectSilhouette(image: ImageData) {
+    expect(pixel(image, 0.5, 0.12)).toEqual(black)
+    expect(pixel(image, 0.41, 0.12)).toEqual(white)
+  }
+
+  expectSilhouette(await previewFace(page, 'Scannable side'))
+  await page.getByRole('button', { name: 'Print review' }).click()
+  const bytes = await download(page, 'Download print PDF')
+  const pdf = await getDocument({ data: new Uint8Array(bytes) }).promise
+  try {
+    expectSilhouette(await pdfFace(pdf, 1, 10, 10))
+  } finally { await pdf.destroy() }
+
+  await page.getByRole('button', { name: 'Back to cards' }).click()
+  await page.getByLabel('Card colors').selectOption('electric')
+  const original = await previewFace(page, 'Scannable side')
+  expect(pixel(original, 0.5, 0.12)).toEqual(white)
+  expect(pixel(original, 0.41, 0.12)).toEqual([53, 62, 233])
 })
 
 test('keep the edition palette and original logo after reloading and restoring a backup', async ({ page, browser }) => {

@@ -3,8 +3,14 @@ import { printDimensionRanges, validPrintDimension, type PrintDimension } from '
 
 export const mmToPoints = 72 / 25.4
 export const maxPrintCards = 1000
+export const sheetNumberSize = 8
 const maxCardPixels = 8_000_000
 const maxExportPixels = 600_000_000
+
+export function printOutput(settings: PrintSettings, calibration = false) {
+  if (calibration) return 'calibration'
+  return settings.mode === 'manualDuplex' ? 'manualDuplex' : settings.output
+}
 
 export function exceedsPrintBudget(count: number, settings: PrintSettings) {
   return count > maxPrintCards || count * artworkPixels(settings) > maxExportPixels
@@ -32,8 +38,16 @@ export function printLayout(settings: PrintSettings) {
   const left = centerGrid ? (paperWidthMm - columns * width - (columns - 1) * gapMm) / 2 : marginMm
   const top = centerGrid ? (paperHeightMm - rows * height - (rows - 1) * gapMm) / 2 : marginMm
   const mirrorHorizontal = (paperWidthMm <= paperHeightMm) === (settings.binding === 'longEdge')
+  const headerSpace = (top - marginMm) * mmToPoints
+  const sideSpace = (left - marginMm) * mmToPoints
+  // The side strip allows padding around up to four digits at 8 pt.
+  const sheetNumber = headerSpace >= sheetNumberSize + 4
+    ? { centerX: paperWidthMm * mmToPoints / 2, baseline: (paperHeightMm - marginMm) * mmToPoints - (headerSpace + sheetNumberSize) / 2 }
+    : sideSpace >= 24 && (paperHeightMm - 2 * marginMm) * mmToPoints >= sheetNumberSize + 4
+      ? { centerX: marginMm * mmToPoints + sideSpace / 2, baseline: (paperHeightMm * mmToPoints - sheetNumberSize) / 2 }
+      : undefined
   return {
-    rows, columns, perSheet: rows * columns, gridTop: top,
+    rows, columns, perSheet: rows * columns, sheetNumber,
     position(slot: number, back = false) {
       const x = left + inset + slot % columns * (width + gapMm)
       const y = top + inset + Math.floor(slot / columns) * (height + gapMm)

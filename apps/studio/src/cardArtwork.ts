@@ -7,6 +7,10 @@ const palettes = {
   monochrome: { background: '#ffffff', ink: '#000000', accent: '#000000' },
 }
 
+function luminance(data: Uint8ClampedArray, index: number) {
+  return 0.2126 * data[index] + 0.7152 * data[index + 1] + 0.0722 * data[index + 2]
+}
+
 function monochromeLogo(bitmap: ImageBitmap) {
   const canvas = document.createElement('canvas')
   canvas.width = bitmap.width
@@ -15,11 +19,16 @@ function monochromeLogo(bitmap: ImageBitmap) {
   context.drawImage(bitmap, 0, 0)
   const image = context.getImageData(0, 0, canvas.width, canvas.height)
   const { data } = image
+  let hasDarkInk = false
   for (let i = 0; i < data.length; i += 4) {
     // Keep the source alpha so transparent backgrounds and soft edges stay intact.
-    const luminance = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]
-    const ink = luminance < 128 ? 0 : 255
+    const ink = luminance(data, i) < 128 ? 0 : 255
+    if (ink === 0 && data[i + 3] > 0) hasDarkInk = true
     data[i] = data[i + 1] = data[i + 2] = ink
+  }
+  // An all-light mark would disappear against white. Use its alpha as a silhouette.
+  if (!hasDarkInk) {
+    for (let i = 0; i < data.length; i += 4) data[i] = data[i + 1] = data[i + 2] = 0
   }
   context.putImageData(image, 0, 0)
   return canvas
@@ -29,10 +38,11 @@ export async function cardArtwork(design: CardDesign = defaultDesign, logo?: Blo
   const font = design.font === 'display' ? 'Space Grotesk Variable' : 'DM Sans Variable'
   await document.fonts.load(`700 16px '${font}'`, text)
   const bitmap = logo ? await createImageBitmap(logo) : undefined
-  const logoArt = bitmap && design.colors === 'monochrome' ? monochromeLogo(bitmap) : bitmap
+  const monochrome = design.colors === 'monochrome'
+  const logoArt = bitmap && monochrome ? monochromeLogo(bitmap) : bitmap
   const colors = palettes[design.colors]
   const canvas = document.createElement('canvas')
-  const context = canvas.getContext('2d')!
+  const context = canvas.getContext('2d', { willReadFrequently: monochrome })!
   const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 
   function face(settings: PrintSettings, card?: Card) {
@@ -99,6 +109,18 @@ export async function cardArtwork(design: CardDesign = defaultDesign, logo?: Blo
         }
       }
       text('FlipBeat', cardHeightMm * 0.87, base * 0.075, colors.ink, true)
+    }
+    if (monochrome) {
+      // Some font glyphs, such as emoji, supply their own colors despite a black fillStyle.
+      const image = context.getImageData(0, 0, canvas.width, canvas.height)
+      const { data } = image
+      let changed = false
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] === data[i + 1] && data[i] === data[i + 2]) continue
+        data[i] = data[i + 1] = data[i + 2] = luminance(data, i)
+        changed = true
+      }
+      if (changed) context.putImageData(image, 0, 0)
     }
     return new Promise<Blob>((resolve, reject) => {
       canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Could not render card artwork')), 'image/png')

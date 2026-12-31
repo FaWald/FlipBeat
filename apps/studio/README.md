@@ -27,7 +27,9 @@ While editing, Studio shows rejected link text so you can correct it. Only valid
 
 Complete cards show a [FlipBeat V1 QR](../../docs/card-qr-v1.md) in the preview. A two-service preview also requires confirmation that both links point to the same recording. The PDF encodes only the selected target services and Studio decodes every rendered front before download.
 
-Version 1 backups are ZIP archives with four uncompressed JSON entries: `manifest.json`, `tracks.json`, `templates/layout.json` and `print/settings.json`. They store preset layout choices, paper and card dimensions, and an optional `assets/logo.png` referenced by the layout. Use a logo you have permission to share, up to 512 × 512 pixels and 256 KB. Backups do not bundle audio, accounts or credentials. Unsupported link text is left out of the archive and flagged for review in the restored draft. Studio accepts up to 4 MB and 10,000 cards per backup.
+Backups are ZIP archives with four uncompressed JSON entries: `manifest.json`, `tracks.json`, `templates/layout.json` and `print/settings.json`. They store preset layout choices, paper and card dimensions, and an optional `assets/logo.png` referenced by the layout. Use a logo you have permission to share, up to 512 × 512 pixels and 256 KB. Backups do not bundle audio, accounts or credentials. Unsupported link text is left out of the archive and flagged for review in the restored draft. Studio accepts up to 4 MB and 10,000 cards per backup.
+
+Studio restores both backup versions. Backups using **Black and white**, **Manual duplex** or **Separate sheets** are saved as version 2; older Studio releases that support only version 1 cannot restore them. If you need a backup for a rollback, keep your version 2 backup, switch a copy of the edition to **Automatic duplex** and one of the original palettes (**Electric**, **Dusk** or **Paper**), then download a version 1 backup from that copy.
 
 `npm run build` type-checks and builds `dist/` for static HTTPS hosting. `npm run preview` serves that build locally. Use localhost or HTTPS for secure browser UUIDs.
 

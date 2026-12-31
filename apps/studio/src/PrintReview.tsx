@@ -4,11 +4,18 @@ import { CardIssues } from './CardIssues'
 import { useText } from './language'
 import { defaultPrintSettings, reviewPrint, type Edition } from './model'
 import { services, serviceNames } from './songLinks'
-import { exceedsPrintBudget, minQrModuleMm, printLayout, qrSizeMm } from './printLayout'
+import { exceedsPrintBudget, minQrModuleMm, printLayout, printOutput, qrSizeMm } from './printLayout'
 import { PrintOptions } from './PrintOptions'
 import { downloadFile } from './download'
 import { printCardCode } from './cardCode'
 import { v1QrSize } from './qrSymbol'
+
+const printFilenames = {
+  calibration: 'flipbeat-calibration.pdf',
+  combined: 'flipbeat-cards.pdf',
+  individual: 'flipbeat-cards.zip',
+  manualDuplex: 'flipbeat-manual-duplex.zip',
+}
 
 export function PrintReview({ edition, save, close, edit }: {
   edition: Edition
@@ -26,7 +33,7 @@ export function PrintReview({ edition, save, close, edit }: {
   const settings = edition.printSettings ?? defaultPrintSettings
   const { paperWidthMm, paperHeightMm, cardWidthMm, cardHeightMm } = settings
   const separateSheets = settings.mode === 'separateSheets'
-  const manualDuplex = settings.mode === 'manualDuplex'
+  const manualDuplex = printOutput(settings) === 'manualDuplex'
   const bindingEdge = settings.binding === 'longEdge' ? t.longEdge : t.shortEdge
   const duplexCalibration = manualDuplex ? t.manualDuplexCalibration : t.calibrationInstructions
   const calibrationInstructions = separateSheets ? t.separateSheetsCalibration : `${duplexCalibration} ${bindingEdge}.`
@@ -50,8 +57,7 @@ export function PrintReview({ edition, save, close, edit }: {
       const { exportPrintPdf, PrintError } = await import('./printPdf')
       try {
         const blob = await exportPrintPdf(edition, settings, calibration ? calibrationInstructions : undefined)
-        const cardsFilename = manualDuplex ? 'flipbeat-manual-duplex.zip' : `flipbeat-cards.${settings.output === 'individual' ? 'zip' : 'pdf'}`
-        downloadFile(calibration ? 'flipbeat-calibration.pdf' : cardsFilename, blob)
+        downloadFile(printFilenames[printOutput(settings, calibration)], blob)
       } catch (error) {
         if (!(error instanceof PrintError)) throw error
         const message = { layout: t.printImpossible, selection: t.printBlocked, limit: t.printLimit, qr: t.printQrError, artwork: t.printArtworkError }
@@ -110,6 +116,7 @@ export function PrintReview({ edition, save, close, edit }: {
           {calibrationInstructions}
           {separateSheets && ` ${t.separateSheetsInstructions}`}
           {manualDuplex && ` ${t.manualDuplexInstructions}`}
+          {manualDuplex && layout && ` ${layout.sheetNumber ? t.manualDuplexPrintedNumbers : t.manualDuplexPageNumbers}`}
         </p>
         <ul className="print-cards">
           {cards.map(({ card, included, missingTargets, needsConfirmation }) => {

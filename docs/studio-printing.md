@@ -13,7 +13,7 @@ Artwork uses the selected colors, layout, font and optional logo. It is rasteriz
 
 1. Choose **Manual duplex** in **Print mode** and select the binding edge. The grid is centered on both sides, and the answer slots mirror the scannable slots around that edge.
 2. Download the **calibration sheet** and print page 1 single-sided at **100% / actual size**, with fit-to-page and automatic rotation turned off. Before printing, mark which side of the sheet faces up in the tray and which edge feeds first. Reinsert that sheet for page 2 and hold it to the light to compare the matching A/B marks, outlines and crosshairs. Try a different reinsertion orientation if needed; the orientation depends on your printer. Measure an outline and check that all marks are inside the printable area.
-3. Extract `fronts.pdf` and `backs.pdf` from the ZIP. Print `fronts.pdf` first. Arrange and reinsert the stack using your printer's tested feed orientation and order, so each page from `backs.pdf` prints on the sheet with the matching number. Both PDFs use the same sheet numbering and order. Scan and flip a sample card before cutting the whole edition.
+3. Extract `fronts.pdf` and `backs.pdf` from the ZIP. Print `fronts.pdf` first. Arrange and reinsert the stack using your printer's tested feed orientation and order. Match printed sheet numbers when present. If there is no room to print numbers, use the PDF viewer's page numbers: keep or reorder the stack so `fronts.pdf` page 1 gets `backs.pdf` page 1, page 2 gets page 2, and so on. Scan and flip a sample card before cutting the whole edition.
 
 ## Separate sheets
 
