@@ -4,7 +4,7 @@ import { createCanvas } from '@napi-rs/canvas'
 import { expect, test, type Page } from '@playwright/test'
 import { PDFDocument } from 'pdf-lib'
 import { getDocument, type PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
-import { Uint8ArrayReader, Uint8ArrayWriter, ZipReader } from '@zip.js/zip.js'
+import { TextWriter, Uint8ArrayReader, Uint8ArrayWriter, ZipReader } from '@zip.js/zip.js'
 import jsQR from 'jsqr'
 
 const points = (mm: number) => mm * 72 / 25.4
@@ -12,11 +12,13 @@ const standardFontDataUrl = fileURLToPath(new URL('../node_modules/pdfjs-dist/st
 
 function trackId(index: number) { return String(index).padStart(22, '0') }
 
-async function importCards(page: Page, count: number) {
+async function importCards(page: Page, countOrTrackNumbers: number | number[]) {
   await page.goto('/')
   await page.getByRole('button', { name: 'Import CSV' }).click()
-  const cards = Array.from({ length: count }, (_, index) =>
-    `Été ${index + 1},Noël ${index + 1},${1980 + index % 40},https://open.spotify.com/track/${trackId(index + 1)}`)
+  const numbers = typeof countOrTrackNumbers === 'number'
+    ? Array.from({ length: countOrTrackNumbers }, (_, index) => index + 1) : countOrTrackNumbers
+  const cards = numbers.map(number =>
+    `Été ${number},Noël ${number},${1980 + (number - 1) % 40},https://open.spotify.com/track/${trackId(number)}`)
   await page.getByLabel('CSV file').setInputFiles({
     name: 'cards.csv', mimeType: 'text/csv',
     buffer: Buffer.from(['title,artist,releaseYear,songLink', ...cards].join('\n')),
@@ -43,11 +45,11 @@ async function raster(pdf: PDFDocumentProxy, number: number) {
   return context
 }
 
-function decodeCard(context: Awaited<ReturnType<typeof raster>>, x: number, y: number, cardSize = 65) {
-  const edge = cardSize * 0.31
+function decodeCard(context: Awaited<ReturnType<typeof raster>>, x: number, y: number, width = 65, height = width) {
+  const edge = Math.min(width, height) * 0.31
   const size = Math.round(points(edge * 2) * 2)
-  const image = context.getImageData(Math.round(points(x + cardSize / 2 - edge) * 2),
-    Math.round(points(y + cardSize / 2 - edge) * 2), size, size)
+  const image = context.getImageData(Math.round(points(x + width / 2 - edge) * 2),
+    Math.round(points(y + height / 2 - edge) * 2), size, size)
   return jsQR(image.data, size, size, { inversionAttempts: 'dontInvert' })?.data
 }
 
@@ -58,6 +60,133 @@ function pixel(context: Awaited<ReturnType<typeof raster>>, x: number, y: number
 function answerPixels(context: Awaited<ReturnType<typeof raster>>, x: number, y: number) {
   return context.getImageData(Math.round(points(x + 8) * 2), Math.round(points(y + 8) * 2), 250, 250).data
 }
+
+test('print centered scannable and answer faces in the same slots on separate sheets', async ({ page }) => {
+  test.setTimeout(120_000)
+  async function setSeparateLayout(tab: Page) {
+    await expect(tab.getByLabel('Print mode')).toBeVisible()
+    await tab.getByLabel('Print mode').selectOption({ label: 'Separate sheets' })
+    for (const [field, value] of [['Card width (mm)', '62'], ['Card height (mm)', '58'],
+      ['Margin (mm)', '11'], ['Gap (mm)', '5'], ['Bleed (mm)', '2']]) {
+      const input = tab.getByLabel(field, { exact: true })
+      await input.fill(value)
+      await input.blur()
+    }
+    await tab.getByLabel('Crop marks').check()
+  }
+
+  await importCards(page, 38)
+  await setSeparateLayout(page)
+  await expect(page.getByLabel('Duplex binding')).toBeHidden()
+  await expect(page.getByText(/Columns × rows: 2 × 3.*Sheets: 14.*PDF pages: 14/)).toBeVisible()
+  const { bytes, filename } = await download(page, 'Download print PDF')
+  expect(filename).toBe('flipbeat-cards.pdf')
+  const pdf = await getDocument({ data: bytes }).promise
+  const background = [53, 62, 233]
+  const white = [255, 255, 255]
+  try {
+    expect(pdf.numPages).toBe(14)
+    for (let pair = 0; pair < 7; pair += 1) {
+      const front = await raster(pdf, 2 * pair + 1)
+      const back = await raster(pdf, 2 * pair + 2)
+      // On A4 the centered 147 × 211 mm footprint starts at (31.5, 43).
+      // The 2 mm bleed and 2.5 mm crop margin put trim at the positions below.
+      for (const [slot, [x, y]] of [[36, 47.5], [112, 47.5], [36, 119.5],
+        [112, 119.5], [36, 191.5], [112, 191.5]].entries()) {
+        const number = pair * 6 + slot + 1
+        const occupied = number <= 38
+        expect(decodeCard(front, x, y, 62, 58)).toBe(occupied ? `FLIPBEAT-V1|S:${trackId(number)}` : undefined)
+        expect(decodeCard(back, x, y, 62, 58)).toBeUndefined()
+        for (const face of [front, back]) {
+          expect(pixel(face, x - 1.5, y + 6)).toEqual(occupied ? background : white)
+          expect(pixel(face, x + 63.5, y + 6)).toEqual(occupied ? background : white)
+          expect(pixel(face, x + 6, y - 1.5)).toEqual(occupied ? background : white)
+          expect(pixel(face, x + 6, y + 59.5)).toEqual(occupied ? background : white)
+          expect(pixel(face, x - 3.5, y + 6)).toEqual(white)
+          expect(pixel(face, x + 6, y + 61.5)).toEqual(white)
+          const cropShade = Math.min(...[-0.2, 0, 0.2].map(offset => pixel(face, x - 3.5, y + offset)[0]))
+          if (occupied) expect(cropShade).toBeLessThan(210)
+          else expect(cropShade).toBe(255)
+        }
+      }
+    }
+
+    const finalAnswers = await raster(pdf, 14)
+    const reference = await page.context().newPage()
+    // Print the expected answers in the same slots with different neighbors,
+    // so comparing artwork also detects an answer taken from a nearby card.
+    await importCards(reference, [37, 101, 102, 103, 104, 105, 106, 38])
+    await setSeparateLayout(reference)
+    const expected = await getDocument({ data: (await download(reference, 'Download print PDF')).bytes }).promise
+    try {
+      for (const [x, pageNumber] of [[36, 2], [112, 4]]) {
+        const referenceAnswers = await raster(expected, pageNumber)
+        const actual = answerPixels(finalAnswers, x, 47.5)
+        const sample = answerPixels(referenceAnswers, x, 47.5)
+        const different = sample.reduce((count, value, index) => count + Number(Math.abs(value - actual[index]) > 2), 0)
+        expect(different / sample.length).toBeLessThan(0.001)
+      }
+    } finally { await expected.destroy(); await reference.close() }
+  } finally { await pdf.destroy() }
+})
+
+test('save separate sheets in either language and restore the print mode from a backup', async ({ page, browser }) => {
+  await importCards(page, 1)
+  const mode = page.getByLabel('Print mode')
+  await expect(mode).toHaveValue('automaticDuplex')
+  await page.getByLabel('Duplex binding').selectOption('shortEdge')
+  await page.getByRole('button', { name: 'Deutsch' }).click()
+  await page.getByLabel('Druckmodus').selectOption({ label: 'Separate Bögen' })
+  await expect(page.getByText(/Bei 100 % \(tatsächliche Größe\) einseitig drucken/)).toBeVisible()
+  await page.getByRole('button', { name: 'English' }).click()
+  await expect(page.getByText(/Cut out the cards and join the scannable and answer faces/)).toBeVisible()
+  await expect(page.getByText('Saved locally')).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: /Print trial/ }).click()
+  await page.getByRole('button', { name: 'Print review' }).click()
+  await expect(mode).toHaveValue('separateSheets')
+
+  await page.getByRole('button', { name: 'Back to cards' }).click()
+  const backup = await download(page, 'Download .flipbeat backup')
+  const zip = new ZipReader(new Uint8ArrayReader(backup.bytes))
+  try {
+    const settings = (await zip.getEntries()).find(file => file.filename === 'print/settings.json')
+    if (!settings || settings.directory) throw new Error('Missing print/settings.json')
+    expect(JSON.parse(await settings.getData(new TextWriter()))).toMatchObject({ mode: 'separateSheets', binding: 'shortEdge' })
+  } finally { await zip.close() }
+
+  const clean = await browser.newContext({ locale: 'en-US' })
+  try {
+    const restored = await clean.newPage()
+    await restored.goto(page.url())
+    await restored.getByLabel('Restore .flipbeat backup').setInputFiles({
+      name: backup.filename, mimeType: 'application/zip', buffer: Buffer.from(backup.bytes),
+    })
+    await restored.getByRole('button', { name: 'Print review' }).click()
+    await expect(restored.getByLabel('Print mode')).toHaveValue('separateSheets')
+    await expect(restored.getByLabel('Duplex binding')).toBeHidden()
+    await restored.getByRole('checkbox', { name: 'Include Été 1' }).uncheck()
+    await expect(restored.getByRole('button', { name: 'Download print PDF' })).toBeDisabled()
+
+    const calibration = await download(restored, 'Download calibration sheet')
+    const pdf = await getDocument({ data: calibration.bytes, standardFontDataUrl }).promise
+    try {
+      expect(pdf.numPages).toBe(2)
+      const front = (await (await pdf.getPage(1)).getTextContent()).items.filter(item => 'str' in item)
+      const back = (await (await pdf.getPage(2)).getTextContent()).items.filter(item => 'str' in item)
+      for (const [items, side] of [[front, 'A'], [back, 'B']] as const) {
+        const text = items.map(item => item.str).join(' ')
+        expect(text).toContain(`1${side}`)
+        expect(text).toContain('Print single-sided at 100% (actual size).')
+        expect(text).not.toContain('Short edge')
+      }
+      expect(back.find(item => item.str === '1B')?.transform).toEqual(front.find(item => item.str === '1A')?.transform)
+    } finally { await pdf.destroy() }
+
+    await restored.getByLabel('Print mode').selectOption({ label: 'Automatic duplex' })
+    await expect(restored.getByLabel('Duplex binding')).toHaveValue('shortEdge')
+  } finally { await clean.close() }
+})
 
 test('export one selected card and mirror its answer into the matching A4 slot', async ({ page }) => {
   test.setTimeout(100_000)

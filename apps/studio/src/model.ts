@@ -32,6 +32,7 @@ export interface CardDesign {
 export const defaultDesign: CardDesign = { layout: 'record', colors: 'electric', font: 'display' }
 
 export interface PrintSettings {
+  mode?: 'automaticDuplex' | 'separateSheets'
   paperWidthMm: number
   paperHeightMm: number
   cardWidthMm: number

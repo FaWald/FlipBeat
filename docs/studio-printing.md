@@ -1,4 +1,6 @@
-# Studio: print and calibrate a duplex edition
+# Studio: print and calibrate an edition
+
+## Automatic duplex
 
 1. Open the edition's **Print review**. Choose the services to encode and the cards to print. Complete or exclude drafts and cards missing a target link. Confirm that the links identify the same recording when using two services.
 2. Choose A4, A3, Letter or custom paper. The default is A4 with 65 × 65 mm cards, 10 mm margins, a 2 mm gap and long-edge binding. Cards stay upright. Bleed extends the background up to 5 mm outside each trim edge. Crop marks reserve extra space; verify the resulting grid and page count in Print review.
@@ -6,6 +8,12 @@
 4. Download the combined PDF or ZIP of numbered individual front/back PDF pages. The original selection order is retained. On a partly filled sheet the blank slots are mirrored with the cards. Use the PDF in its given order. Print a representative sheet, cut along the trim dimensions or optional marks, then scan a card in Player and flip it to confirm the matching answer and the actual recording.
 
 Artwork uses the selected colors, layout, font and optional logo. It is rasterized locally at 300 DPI; the QR stays vector. Studio blocks incomplete selections, impossible grids, unreadable or undersized codes and answers that do not fit. Exports are limited to 1,000 cards at a time, with a lower limit for large cards to keep browser memory bounded. Settings live in the edition and round-trip through `.flipbeat` backups. Calibration instructions appear in Print review and on the PDF wherever they fit without covering the alignment geometry.
+
+## Separate sheets
+
+For a single-sided printer, choose **Separate sheets** in **Print mode**. Print the two calibration pages on separate sheets at **100% / actual size**, with duplex and fit-to-page turned off. Measure one outline and compare the matching A/B marks with the two sheets oriented the same way. The full grid is centered on both sheets; each scannable face and its answer use the same position, including on an incomplete last pair.
+
+Print the card PDF or numbered individual pages with the same settings. Keep each consecutive front and answer page together: each pair takes two physical sheets. Cut along the trim dimensions or crop marks, then join the faces from the same position back to back. Scan and flip a sample card to check that both faces match.
 
 ## 300-card acceptance (#20)
 

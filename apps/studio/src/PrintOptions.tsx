@@ -29,6 +29,12 @@ export function PrintOptions({ settings, save, disabled }: {
   }
   return <fieldset disabled={disabled} className="print-options">
     <legend>{t.printSettings}</legend>
+    <label>{t.printMode}<select value={settings.mode ?? 'automaticDuplex'} onChange={event => save({
+      ...settings, mode: event.target.value === 'separateSheets' ? 'separateSheets' : 'automaticDuplex',
+    })}>
+      <option value="automaticDuplex">{t.automaticDuplex}</option>
+      <option value="separateSheets">{t.separateSheets}</option>
+    </select></label>
     <label>{t.paperPreset}<select value={preset} onChange={event => {
       const key = event.target.value
       setCustom(key === 'custom')
@@ -43,11 +49,11 @@ export function PrintOptions({ settings, save, disabled }: {
     {dimension('paperWidthMm')}
     {dimension('paperHeightMm')}
     {dimensions.map(dimension)}
-    <label>{t.binding}<select value={settings.binding} onChange={event => save({
+    {settings.mode !== 'separateSheets' && <label>{t.binding}<select value={settings.binding} onChange={event => save({
       ...settings, binding: event.target.value === 'shortEdge' ? 'shortEdge' : 'longEdge',
     })}>
       <option value="longEdge">{t.longEdge}</option><option value="shortEdge">{t.shortEdge}</option>
-    </select></label>
+    </select></label>}
     <label>{t.printOutput}<select value={settings.output} onChange={event => save({
       ...settings, output: event.target.value === 'individual' ? 'individual' : 'combined',
     })}>

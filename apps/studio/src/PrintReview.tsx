@@ -25,6 +25,9 @@ export function PrintReview({ edition, save, close, edit }: {
   const { targets, selected, cards, ready } = reviewPrint(edition)
   const settings = edition.printSettings ?? defaultPrintSettings
   const { paperWidthMm, paperHeightMm, cardWidthMm, cardHeightMm } = settings
+  const separateSheets = settings.mode === 'separateSheets'
+  const calibrationInstructions = separateSheets ? t.separateSheetsCalibration
+    : `${t.calibrationInstructions} ${settings.binding === 'longEdge' ? t.longEdge : t.shortEdge}.`
   const layout = printLayout(settings)
   const unreadable = new Set(selected.flatMap(({ card }) => {
     const payload = printCardCode(card, targets)
@@ -32,7 +35,9 @@ export function PrintReview({ edition, save, close, edit }: {
   }))
   const tooMany = exceedsPrintBudget(selected.length, settings)
   const canExport = ready && layout && unreadable.size === 0 && !tooMany
-  const sheets = layout ? Math.ceil(selected.length / layout.perSheet) : 0
+  const pairs = layout ? Math.ceil(selected.length / layout.perSheet) : 0
+  const pages = 2 * pairs
+  const sheets = separateSheets ? pages : pairs
 
   async function exportPdf(calibration = false) {
     if (exporting.current || !(calibration ? layout : canExport)) return
@@ -42,8 +47,7 @@ export function PrintReview({ edition, save, close, edit }: {
     try {
       const { exportPrintPdf, PrintError } = await import('./printPdf')
       try {
-        const instructions = `${t.calibrationInstructions} ${settings.binding === 'longEdge' ? t.longEdge : t.shortEdge}.`
-        const blob = await exportPrintPdf(edition, settings, calibration ? instructions : undefined)
+        const blob = await exportPrintPdf(edition, settings, calibration ? calibrationInstructions : undefined)
         downloadFile(calibration ? 'flipbeat-calibration.pdf' : `flipbeat-cards.${settings.output === 'individual' ? 'zip' : 'pdf'}`, blob)
       } catch (error) {
         if (!(error instanceof PrintError)) throw error
@@ -67,7 +71,7 @@ export function PrintReview({ edition, save, close, edit }: {
           setFailure('')
           save({ ...edition, printSettings })
         }} />
-        {layout && <p>{t.printGrid}: {layout.columns} × {layout.rows} · {t.perSheet}: {layout.perSheet} · {t.sheets}: {sheets} · {t.pages}: {2 * sheets}</p>}
+        {layout && <p>{t.printGrid}: {layout.columns} × {layout.rows} · {t.perSheet}: {layout.perSheet} · {t.sheets}: {sheets} · {t.pages}: {pages}</p>}
         <fieldset disabled={busy}>
           <legend>{t.targets}</legend>
           {services.map(service => {
@@ -97,7 +101,7 @@ export function PrintReview({ edition, save, close, edit }: {
           <button className="primary" onClick={() => void exportPdf()} disabled={busy || !canExport}>{t.downloadPdf}</button>
           <button onClick={() => void exportPdf(true)} disabled={busy || !layout}>{t.downloadCalibration}</button>
         </div>
-        <p>{t.calibrationInstructions} {settings.binding === 'longEdge' ? t.longEdge : t.shortEdge}.</p>
+        <p>{calibrationInstructions}{separateSheets && ` ${t.separateSheetsInstructions}`}</p>
         <ul className="print-cards">
           {cards.map(({ card, included, missingTargets, needsConfirmation }) => {
             const title = card.title.trim() || t.untitled
