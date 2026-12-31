@@ -46,6 +46,9 @@ A one-time conversion of an ordered music playlist into an independent **Edition
 **Layout**:
 A preset arrangement of the scannable side and answer side of a **Card**.
 
+**Print Mode**:
+The way the two sides of each **Card** are arranged on sheets for printing. Automatic duplex and manual duplex use the same physical sheet for both sides; separate-sheet printing uses two sheets whose matching sides are joined after cutting.
+
 **FlipBeat Studio**:
 The authoring tool for creating, printing and sharing **Editions**.
 
