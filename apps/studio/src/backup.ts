@@ -99,7 +99,7 @@ function validateDesign(value: unknown): CardDesign {
 
 function validatePrint(options: Record<string, unknown>): PrintSettings {
   const { mode, paperWidthMm, paperHeightMm, cardWidthMm, cardHeightMm, marginMm, gapMm, bleedMm, cropMarks, binding, output } = options
-  assert(mode === undefined || mode === 'automaticDuplex' || mode === 'separateSheets')
+  assert(mode === undefined || mode === 'automaticDuplex' || mode === 'manualDuplex' || mode === 'separateSheets')
   assert(validPrintDimension('paperWidthMm', paperWidthMm) && validPrintDimension('paperHeightMm', paperHeightMm)
     && validPrintDimension('cardWidthMm', cardWidthMm) && validPrintDimension('cardHeightMm', cardHeightMm)
     && validPrintDimension('marginMm', marginMm) && validPrintDimension('gapMm', gapMm)

@@ -5,6 +5,7 @@ import { printDimensionRanges, validPrintDimension, type PrintDimension } from '
 
 const papers = { a4: [210, 297], a3: [297, 420], letter: [215.9, 279.4] } as const
 const dimensions = ['cardWidthMm', 'cardHeightMm', 'marginMm', 'gapMm', 'bleedMm'] as const
+const printModes = ['automaticDuplex', 'manualDuplex', 'separateSheets'] as const
 
 export function PrintOptions({ settings, save, disabled }: {
   settings: PrintSettings; save: (settings: PrintSettings) => void; disabled: boolean
@@ -30,10 +31,9 @@ export function PrintOptions({ settings, save, disabled }: {
   return <fieldset disabled={disabled} className="print-options">
     <legend>{t.printSettings}</legend>
     <label>{t.printMode}<select value={settings.mode ?? 'automaticDuplex'} onChange={event => save({
-      ...settings, mode: event.target.value === 'separateSheets' ? 'separateSheets' : 'automaticDuplex',
+      ...settings, mode: printModes.find(mode => mode === event.target.value),
     })}>
-      <option value="automaticDuplex">{t.automaticDuplex}</option>
-      <option value="separateSheets">{t.separateSheets}</option>
+      {printModes.map(mode => <option key={mode} value={mode}>{t[mode]}</option>)}
     </select></label>
     <label>{t.paperPreset}<select value={preset} onChange={event => {
       const key = event.target.value
@@ -54,11 +54,11 @@ export function PrintOptions({ settings, save, disabled }: {
     })}>
       <option value="longEdge">{t.longEdge}</option><option value="shortEdge">{t.shortEdge}</option>
     </select></label>}
-    <label>{t.printOutput}<select value={settings.output} onChange={event => save({
+    {settings.mode !== 'manualDuplex' && <label>{t.printOutput}<select value={settings.output} onChange={event => save({
       ...settings, output: event.target.value === 'individual' ? 'individual' : 'combined',
     })}>
       <option value="combined">{t.combinedPdf}</option><option value="individual">{t.individualPdfs}</option>
-    </select></label>
+    </select></label>}
     <label className="check-option"><input type="checkbox" checked={settings.cropMarks}
       onChange={event => save({ ...settings, cropMarks: event.target.checked })} />{t.cropMarks}</label>
   </fieldset>
