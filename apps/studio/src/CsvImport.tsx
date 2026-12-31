@@ -7,6 +7,7 @@ import { downloadFile } from './download'
 import { useText } from './language'
 
 const pageSize = 25
+const zipSignatures = [0x504b0304, 0x504b0506, 0x504b0708]
 const example = 'title,artist,releaseYear,songLink,kind,originalReleaseYear\n' +
   '"Example, Live","Example Band",2020,https://open.spotify.com/track/0123456789abcdefghijAB,track,1984\n'
 
@@ -59,13 +60,22 @@ export function CsvImport({ editions, confirm, close }: {
     setError('')
     setRows([])
     setPage(0)
+    if (file.name.toLowerCase().endsWith('.zip')) {
+      setError(t.csvZip)
+      return
+    }
     if (file.size > maxCsvBytes) {
       setError(t.csvSize)
       return
     }
     setLoading(true)
     try {
-      const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer())
+      const contents = await file.arrayBuffer()
+      if (contents.byteLength >= 4 && zipSignatures.includes(new DataView(contents).getUint32(0))) {
+        setError(t.csvZip)
+        return
+      }
+      const text = new TextDecoder('utf-8', { fatal: true }).decode(contents)
       const data = readCsv(text)
       if (data.length) setRows(data)
       else setError(t.csvEmpty)
@@ -158,7 +168,7 @@ export function CsvImport({ editions, confirm, close }: {
                     <textarea aria-label={`${t[field]} · ${t.csvRow} ${row.record}`} rows={2} value={card[field]} readOnly={Boolean(row.problem)}
                       onChange={event => update(row.record, {
                         card: { ...card, [field]: event.target.value },
-                        checkYear: row.checkYear && field !== 'releaseYear',
+                        checkYear: field === 'releaseYear' ? undefined : row.checkYear,
                         keepDuplicate: field !== 'songLink' && row.keepDuplicate,
                       })}
                       onBlur={() => {
@@ -174,7 +184,7 @@ export function CsvImport({ editions, confirm, close }: {
                         onChange={event => update(row.record, { keepDuplicate: event.target.checked })} />{t.csvKeepDuplicate}</label>}
                       {review.draft && <p>{t.draft}</p>}
                       <CardIssues card={reviewedCard} invalidLinkMessage={t.csvInvalidLink} />
-                      {row.checkYear && !review.invalidYear && <p>{t.yearHint}</p>}
+                      {row.checkYear && !review.invalidYear && <p>{row.checkYear === 'album' ? t.csvAlbumYearHint : t.yearHint}</p>}
                     </>}
                   </td>
                 </tr>
