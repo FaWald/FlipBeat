@@ -92,7 +92,7 @@ function validateCard(value: unknown): Card {
 function validateDesign(value: unknown): CardDesign {
   const { layout, colors, font } = object(value)
   assert(layout === 'record' || layout === 'stack')
-  assert(colors === 'electric' || colors === 'dusk' || colors === 'paper')
+  assert(colors === 'electric' || colors === 'dusk' || colors === 'paper' || colors === 'monochrome')
   assert(font === 'display' || font === 'sans')
   return { layout, colors, font }
 }

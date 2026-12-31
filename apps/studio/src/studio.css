@@ -132,6 +132,7 @@ em { font: 700 12px 'DM Sans Variable',sans-serif; background: #fff0d4; color: #
 .card-faces { display: grid; gap: 12px; margin-block: 16px; --card-bg: var(--blue); --card-ink: white; --card-accent: var(--lime); --card-font: var(--display) }
 .card-faces.dusk { --card-bg: #2f1f3e; --card-accent: #ffd3b4 }
 .card-faces.paper { --card-bg: #fff1d2; --card-ink: #17172c; --card-accent: #492ca0 }
+.card-faces.monochrome { --card-bg: white; --card-ink: black; --card-accent: black }
 .card-faces.sans { --card-font: 'DM Sans Variable', sans-serif }
 .card-faces figure { text-align: center; background: var(--card-bg); color: var(--card-ink); border-radius: 16px; overflow: hidden; container-type: inline-size }
 .answer, .scannable { aspect-ratio: 1; padding: 8cqw; display: flex; flex-direction: column;
@@ -140,6 +141,7 @@ em { font: 700 12px 'DM Sans Variable',sans-serif; background: #fff0d4; color: #
 .answer span { max-width: 100%; max-height: 2.2em; overflow: hidden }
 .qr-space { width: 56%; aspect-ratio: 1; border: 2px dashed currentColor; border-radius: 10px;
   background: white; color: var(--ink); display: grid; place-items: center; padding: 4cqw; font-size: 6cqw }
+.monochrome .qr-space { color: var(--card-ink) }
 .scannable .qr-code { width: 56%; aspect-ratio: 1; height: auto; flex-shrink: 0; align-self: center }
 .scannable, .answer { position: relative; overflow: hidden }
 .face-description { display: contents }

@@ -25,7 +25,7 @@ export interface Edition {
 
 export interface CardDesign {
   layout: 'record' | 'stack'
-  colors: 'electric' | 'dusk' | 'paper'
+  colors: 'electric' | 'dusk' | 'paper' | 'monochrome'
   font: 'display' | 'sans'
 }
 

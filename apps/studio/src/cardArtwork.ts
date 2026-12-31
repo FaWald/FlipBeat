@@ -4,12 +4,32 @@ const palettes = {
   electric: { background: '#353ee9', ink: '#ffffff', accent: '#e1ff72' },
   dusk: { background: '#2f1f3e', ink: '#ffffff', accent: '#ffd3b4' },
   paper: { background: '#fff1d2', ink: '#17172c', accent: '#492ca0' },
+  monochrome: { background: '#ffffff', ink: '#000000', accent: '#000000' },
+}
+
+function monochromeLogo(bitmap: ImageBitmap) {
+  const canvas = document.createElement('canvas')
+  canvas.width = bitmap.width
+  canvas.height = bitmap.height
+  const context = canvas.getContext('2d')!
+  context.drawImage(bitmap, 0, 0)
+  const image = context.getImageData(0, 0, canvas.width, canvas.height)
+  const { data } = image
+  for (let i = 0; i < data.length; i += 4) {
+    // Keep the source alpha so transparent backgrounds and soft edges stay intact.
+    const luminance = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]
+    const ink = luminance < 128 ? 0 : 255
+    data[i] = data[i + 1] = data[i + 2] = ink
+  }
+  context.putImageData(image, 0, 0)
+  return canvas
 }
 
 export async function cardArtwork(design: CardDesign = defaultDesign, logo?: Blob, dpi = 300, text = 'FlipBeat') {
   const font = design.font === 'display' ? 'Space Grotesk Variable' : 'DM Sans Variable'
   await document.fonts.load(`700 16px '${font}'`, text)
   const bitmap = logo ? await createImageBitmap(logo) : undefined
+  const logoArt = bitmap && design.colors === 'monochrome' ? monochromeLogo(bitmap) : bitmap
   const colors = palettes[design.colors]
   const canvas = document.createElement('canvas')
   const context = canvas.getContext('2d')!
@@ -62,11 +82,11 @@ export async function cardArtwork(design: CardDesign = defaultDesign, logo?: Blo
       const title = text(card.title, cardHeightMm * 0.76, base * 0.075)
       if (!artist || !title) return
     } else {
-      if (bitmap) {
-        const scale = Math.min(base * 0.23 / bitmap.width, base * 0.12 / bitmap.height)
-        const width = bitmap.width * scale
-        const height = bitmap.height * scale
-        context.drawImage(bitmap, center - width / 2, cardHeightMm * 0.12 - height / 2, width, height)
+      if (logoArt) {
+        const scale = Math.min(base * 0.23 / logoArt.width, base * 0.12 / logoArt.height)
+        const width = logoArt.width * scale
+        const height = logoArt.height * scale
+        context.drawImage(logoArt, center - width / 2, cardHeightMm * 0.12 - height / 2, width, height)
       } else {
         context.strokeStyle = colors.accent
         context.lineWidth = base * 0.015
