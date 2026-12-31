@@ -38,7 +38,9 @@ jobs:
           docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "flipbeat-studio:$GITHUB_SHA" .
           container=$(docker run -d -p 127.0.0.1:8080:8080 "flipbeat-studio:$GITHUB_SHA")
           trap 'docker logs "$container"; docker rm -f "$container"' EXIT
-          curl --fail --silent --show-error --retry 10 --retry-connrefused "$STUDIO_TEST_URL/" -o /dev/null
+          # Docker can bind the host port before nginx accepts connections.
+          curl --fail --silent --show-error --retry 10 --retry-all-errors \
+            --retry-delay 1 --connect-timeout 2 --max-time 5 "$STUDIO_TEST_URL/" -o /dev/null
           npm test -- smoke.spec.ts
           docker save "flipbeat-studio:$GITHUB_SHA" -o "$RUNNER_TEMP/studio-image.tar"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
