@@ -98,14 +98,15 @@ function validateDesign(value: unknown): CardDesign {
 }
 
 function validatePrint(options: Record<string, unknown>): PrintSettings {
-  const { paperWidthMm, paperHeightMm, cardWidthMm, cardHeightMm, marginMm, gapMm, bleedMm, cropMarks, binding, output } = options
+  const { mode, paperWidthMm, paperHeightMm, cardWidthMm, cardHeightMm, marginMm, gapMm, bleedMm, cropMarks, binding, output } = options
+  assert(mode === undefined || mode === 'automaticDuplex' || mode === 'separateSheets')
   assert(validPrintDimension('paperWidthMm', paperWidthMm) && validPrintDimension('paperHeightMm', paperHeightMm)
     && validPrintDimension('cardWidthMm', cardWidthMm) && validPrintDimension('cardHeightMm', cardHeightMm)
     && validPrintDimension('marginMm', marginMm) && validPrintDimension('gapMm', gapMm)
     && validPrintDimension('bleedMm', bleedMm))
   assert(typeof cropMarks === 'boolean' && (binding === 'longEdge' || binding === 'shortEdge'))
   assert(output === 'combined' || output === 'individual')
-  return { paperWidthMm, paperHeightMm, cardWidthMm, cardHeightMm, marginMm, gapMm, bleedMm, cropMarks, binding, output }
+  return { mode, paperWidthMm, paperHeightMm, cardWidthMm, cardHeightMm, marginMm, gapMm, bleedMm, cropMarks, binding, output }
 }
 
 export async function restoreBackup(file: Blob): Promise<Edition> {
@@ -148,7 +149,7 @@ export async function restoreBackup(file: Blob): Promise<Edition> {
     } else assert(layout.logo === undefined)
     const print = object(await read(printPath))
     const { targets, excludedCards } = print
-    const printSettings = print.paperWidthMm === undefined ? defaultPrintSettings : validatePrint(print)
+    const printSettings = validatePrint(print.paperWidthMm === undefined ? { ...defaultPrintSettings, mode: print.mode } : print)
     assert(strings<MusicService>(targets, services) && targets.length > 0 && new Set(targets).size === targets.length)
     assert(strings(excludedCards) && new Set(excludedCards).size === excludedCards.length)
     assert(excludedCards.every(id => identities.has(id)))

@@ -27,15 +27,19 @@ export function printLayout(settings: PrintSettings) {
   const rows = Math.floor((paperHeightMm - 2 * marginMm + gapMm + 1e-8) / (height + gapMm))
   if (columns < 1 || rows < 1) return
 
+  const separateSheets = settings.mode === 'separateSheets'
+  const left = separateSheets ? (paperWidthMm - columns * width - (columns - 1) * gapMm) / 2 : marginMm
+  const top = separateSheets ? (paperHeightMm - rows * height - (rows - 1) * gapMm) / 2 : marginMm
   const mirrorHorizontal = (paperWidthMm <= paperHeightMm) === (settings.binding === 'longEdge')
   return {
     rows, columns, perSheet: rows * columns,
     position(slot: number, back = false) {
-      const x = marginMm + inset + slot % columns * (width + gapMm)
-      const y = marginMm + inset + Math.floor(slot / columns) * (height + gapMm)
+      const x = left + inset + slot % columns * (width + gapMm)
+      const y = top + inset + Math.floor(slot / columns) * (height + gapMm)
+      const mirror = back && !separateSheets
       return {
-        x: back && mirrorHorizontal ? paperWidthMm - x - cardWidthMm : x,
-        y: back && !mirrorHorizontal ? paperHeightMm - y - cardHeightMm : y,
+        x: mirror && mirrorHorizontal ? paperWidthMm - x - cardWidthMm : x,
+        y: mirror && !mirrorHorizontal ? paperHeightMm - y - cardHeightMm : y,
       }
     },
   }
