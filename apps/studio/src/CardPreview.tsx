@@ -73,6 +73,7 @@ export function CardPreview({ card, draft, design = defaultDesign, save, logo, t
           <option value="electric">{t.electric}</option>
           <option value="dusk">{t.dusk}</option>
           <option value="paper">{t.paper}</option>
+          <option value="monochrome">{t.monochrome}</option>
         </select>
       </label>
       <label>{t.font}
@@ -86,7 +87,7 @@ export function CardPreview({ card, draft, design = defaultDesign, save, logo, t
           <div className={`scannable${art ? ' rendered-face' : ''}`} style={trimStyle}>
             {art && <img className="face-artwork" src={art.front} alt="" />}
             <div className={`face-description${art ? ' visually-hidden' : ''}`}>
-              {logoUrl ? <img src={logoUrl} alt={t.logo} /> : <AudioLines aria-hidden="true" />}
+              {logoUrl && (design.colors !== 'monochrome' || art) ? <img src={logoUrl} alt={t.logo} /> : <AudioLines aria-hidden="true" />}
               <strong>FlipBeat</strong>
             </div>
             {qrPayload ? <CardQr payload={qrPayload} label={t.v1Qr} width={qrWidth} /> : <div className="qr-space">{t.qrPreview}</div>}
