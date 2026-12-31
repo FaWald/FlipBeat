@@ -11,6 +11,132 @@ async function upload(page: Page, csv: string) {
   })
 }
 
+test('review, save and round-trip a German Exportify track CSV without network requests', async ({ page }) => {
+  const external: string[] = []
+  await page.route('**/*', route => {
+    const url = route.request().url()
+    if (new URL(url).hostname === '127.0.0.1') return route.continue()
+    external.push(url)
+    return route.abort()
+  })
+  const secondLink = 'https://open.spotify.com/track/0123456789abcdefghijCD'
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Import CSV' }).click()
+  await upload(page, [
+    '\uFEFF"Track-URI";" Track-Name ";"KU\u0308NSTLERNAME(N)";"Veröffentlichungsdatum des Albums";"Hinzugefügt von";"Album-Bild-URL"',
+    'spotify:track:0123456789abcdefghijAB;"Über; Nacht";"Björk, MØ";2020-02-29;sample-user;https://example.test/cover.png',
+    'spotify:track:0123456789abcdefghijAB;Duplikat;Björk;2020;;',
+    'spotify:episode:0123456789abcdefghijCD;Aufnahme;Fünf;1996;;',
+  ].join('\r\n'))
+
+  const first = page.getByRole('row', { name: /^2 / })
+  const duplicate = page.getByRole('row', { name: /^3 / })
+  const unsupported = page.getByRole('row', { name: /^4 / })
+  await expect(first.getByLabel('Title')).toHaveValue('Über; Nacht')
+  await expect(first.getByLabel('Artist')).toHaveValue('Björk, MØ')
+  await expect(first.getByLabel('Song link')).toHaveValue(link)
+  await expect(first.getByLabel('Release year')).toHaveValue('2020')
+  await expect(first.getByText('The album year may differ from the recording’s original release year. Check or correct it.')).toBeVisible()
+  await expect(duplicate.getByText('Duplicate song link')).toBeVisible()
+  await expect(unsupported.getByLabel('Release year')).toHaveValue('1996')
+  await expect(unsupported.getByLabel('Song link')).toHaveValue('spotify:episode:0123456789abcdefghijCD')
+  await expect(unsupported.getByText('Use a full Spotify track link.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Download reviewed CSV' })).toBeDisabled()
+
+  await first.getByLabel('Release year').fill('1993')
+  await duplicate.getByLabel('Include row 3').uncheck()
+  await unsupported.getByLabel('Song link').fill(secondLink)
+  const pending = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Download reviewed CSV' }).click()
+  const download = await pending
+  expect(download.suggestedFilename()).toBe('flipbeat-reviewed.csv')
+  const exported = await readFile(await download.path(), 'utf8')
+  expect(exported).toContain(`${header},originalReleaseYear,kind`)
+  expect(exported).toContain(`"Über; Nacht","Björk, MØ","1993","${link}"`)
+  expect(exported).not.toMatch(/Duplikat|sample-user|example\.test/)
+
+  await page.getByLabel('Edition name').fill('Nachts')
+  await page.getByRole('button', { name: 'Save reviewed cards' }).click()
+  await expect(page.getByText('Saved locally')).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: /Nachts/ }).click()
+  await expect(page.getByRole('listitem')).toHaveText([/01.*Über; Nacht.*Björk, MØ/, /02.*Aufnahme.*Fünf/])
+  await expect(page.getByLabel('Release year')).toHaveValue('1993')
+  await page.getByRole('button', { name: 'Print review' }).click()
+  await expect(page.getByRole('checkbox', { name: 'Spotify' })).toBeChecked()
+  await expect(page.getByRole('checkbox', { name: 'Apple Music' })).not.toBeChecked()
+  await page.getByRole('button', { name: 'Back to cards' }).click()
+  await page.getByRole('button', { name: 'All editions' }).click()
+  await page.getByRole('button', { name: 'Import CSV' }).click()
+  await upload(page, exported)
+  await expect(first.getByLabel('Release year')).toHaveValue('1993')
+  await expect(first.getByLabel('Artist')).toHaveValue('Björk, MØ')
+  await expect(duplicate.getByLabel('Song link')).toHaveValue(secondLink)
+  expect(external).toEqual([])
+})
+
+test('compare an English Exportify CSV with a saved edition and keep an incomplete row as a draft', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Import CSV' }).click()
+  await upload(page, `${header}\nOriginal card,Artist,1984,${link}`)
+  await page.getByLabel('Edition name').fill('Original')
+  await page.getByRole('button', { name: 'Save reviewed cards' }).click()
+  await expect(page.getByText('Saved locally')).toBeVisible()
+  await page.getByRole('button', { name: 'All editions' }).click()
+  await page.getByRole('button', { name: 'Deutsch' }).click()
+  await page.getByRole('button', { name: 'CSV importieren' }).click()
+  await page.getByLabel('CSV-Datei').setInputFiles({
+    name: 'liked-songs.csv', mimeType: 'text/csv', buffer: Buffer.from([
+      'Track URI,Track Name,Album Name,Artist Name(s),Album Release Date,Danceability',
+      'spotify:track:0123456789abcdefghijAB,"Été, Live",Sample,"MØ, Björk",1997,0.5',
+      ',Incomplete,Sample,Artist,unknown,0.5',
+      'spotify:track:0123456789abcdefghijCD,Invalid day,Sample,Artist,2021-02-29,0.5',
+    ].join('\n')),
+  })
+
+  const first = page.getByRole('row', { name: /^2 / })
+  const draft = page.getByRole('row', { name: /^3 / })
+  const invalidDate = page.getByRole('row', { name: /^4 / })
+  await expect(first.getByLabel('Titel')).toHaveValue('Été, Live')
+  await expect(first.getByLabel('Interpret')).toHaveValue('MØ, Björk')
+  await expect(first.getByLabel('Erscheinungsjahr')).toHaveValue('1997')
+  await expect(first.getByText(/Das Albumjahr kann/)).toBeVisible()
+  await expect(draft.getByLabel('Songlink')).toHaveValue('')
+  await expect(draft.getByLabel('Erscheinungsjahr')).toHaveValue('')
+  await expect(draft.getByText('Entwurf', { exact: true })).toBeVisible()
+  await expect(draft.getByLabel('Zeile übernehmen 3')).not.toBeChecked()
+  await expect(invalidDate.getByLabel('Erscheinungsjahr')).toHaveValue('')
+  await expect(invalidDate.getByLabel('Zeile übernehmen 4')).not.toBeChecked()
+
+  await page.getByLabel('Duplikate vergleichen mit').selectOption({ label: 'Original' })
+  await expect(first.getByText('Doppelter Songlink')).toBeVisible()
+  await page.getByLabel('Name der Edition').fill('Liked Songs')
+  const save = page.getByRole('button', { name: 'Geprüfte Karten speichern' })
+  await expect(save).toBeDisabled()
+  await first.getByLabel('Dieses Duplikat behalten').check()
+  await draft.getByLabel('Zeile übernehmen 3').check()
+  await save.click()
+  await expect(page.getByRole('listitem')).toHaveText([/01.*Été, Live.*MØ, Björk/, /02.*Incomplete.*Entwurf/])
+  await expect(page.getByText('Lokal gespeichert')).toBeVisible()
+  await page.getByRole('button', { name: 'Alle Editionen' }).click()
+  await page.getByRole('button', { name: /Original/ }).click()
+  await expect(page.getByRole('listitem')).toHaveText([/01.*Original card/])
+  await expect(page.getByLabel('Erscheinungsjahr')).toHaveValue('1984')
+})
+
+test('direct saved-album and ZIP uploads to the individual Exportify track CSV', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Import CSV' }).click()
+  await upload(page, 'Album URI,Album Name,Artist Name(s),Album Release Date\nspotify:album:0123456789abcdefghijAB,Collection,Artist,2020')
+  await expect(page.getByRole('alert')).toContainText('Choose an individual Exportify track CSV from a playlist or Liked Songs.')
+
+  await page.getByLabel('CSV file').setInputFiles({
+    name: 'archive.csv', mimeType: 'text/csv', buffer: Buffer.from('504b0506000000000000000000000000000000000000', 'hex'),
+  })
+  await expect(page.getByRole('alert')).toContainText('Extract the ZIP and choose an individual track CSV.')
+  await expect(page.getByRole('table')).toHaveCount(0)
+})
+
 test('review corrections and duplicates without dropping drafts or exporting formulas', async ({ page }) => {
   await page.goto('/')
   await page.getByRole('button', { name: 'Import CSV' }).click()

@@ -8,7 +8,7 @@ export type CsvRow = {
   record: number
   card: Card
   include: boolean
-  checkYear: boolean
+  checkYear?: 'original' | 'album'
   problem?: CsvProblem
   sourceYear: string
   originalReleaseYear: string
@@ -19,6 +19,31 @@ export type CsvRow = {
 const ownFormat = 'flipbeatCsvVersion'
 const originalClearedField = 'flipbeatOriginalYearCleared'
 const formula = /^(?:[\t\r\n]|\s*[=+\-@＝＋－＠])/
+const exportifyFields = [
+  { title: 'Track Name', artist: 'Artist Name(s)', releaseYear: 'Album Release Date', songLink: 'Track URI' },
+  { title: 'Track-Name', artist: 'Künstlername(n)', releaseYear: 'Veröffentlichungsdatum des Albums', songLink: 'Track-URI' },
+]
+
+function exportifyColumns(columns: string[]) {
+  const normalized = columns.map(field => field.normalize('NFC').toLowerCase())
+  for (const fields of exportifyFields) {
+    const indices = csvFields.map(field => {
+      const key = fields[field].toLowerCase()
+      const index = normalized.indexOf(key)
+      return index === normalized.lastIndexOf(key) ? index : -1
+    })
+    if (!indices.includes(-1)) return indices
+  }
+}
+
+function albumReleaseYear(value: string) {
+  const date = value.trim()
+  if (/^[1-9]\d{3}$/.test(date)) return date
+  if (/^[1-9]\d{3}-\d{2}-\d{2}$/.test(date) && new Date(date).toJSON()?.slice(0, 10) === date) {
+    return date.slice(0, 4)
+  }
+  return ''
+}
 
 function readRecords(text: string, separator: string) {
   const rows: { fields: string[]; record: number; quotingProblem?: CsvProblem }[] = []
@@ -80,28 +105,35 @@ export function readCsv(input: string): CsvRow[] {
   const firstLine = text.trimStart().split(/\r\n|\r|\n/, 1)[0].replace(/"(?:""|[^"])*"/g, '')
   const [header, ...records] = readRecords(text, firstLine.includes(';') && !firstLine.includes(',') ? ';' : ',')
   const columns = header?.fields.map(field => field.trim()) ?? []
-  if (header?.quotingProblem || new Set(columns).size !== columns.length || !csvFields.every(field => columns.includes(field))) {
-    throw new Error('header')
-  }
+  if (header?.quotingProblem || new Set(columns).size !== columns.length) throw new Error('header')
+  const flipbeat = csvFields.map(field => columns.indexOf(field))
+  const exportify = flipbeat.includes(-1)
+  const indices = exportify ? exportifyColumns(columns) : flipbeat
+  if (!indices) throw new Error('header')
+  const [titleIndex, artistIndex, yearIndex, linkIndex] = indices
+  const yearHint = exportify ? 'album' : 'original'
 
   return records.map(({ fields, record, quotingProblem }) => {
-    const ownRow = fields[columns.indexOf(ownFormat)] === '1'
-    function get(key: string) {
-      const value = fields[columns.indexOf(key)] ?? ''
+    const ownRow = !exportify && fields[columns.indexOf(ownFormat)] === '1'
+    function get(index: number) {
+      const value = fields[index] ?? ''
       return ownRow && value.startsWith("'") && (formula.test(value.slice(1)) || value.startsWith("''"))
         ? value.slice(1) : value
     }
 
-    const kind = get('kind').trim()
+    const kind = exportify ? 'track' : get(columns.indexOf('kind')).trim()
     const isMusic = !kind || /^(track|song)$/i.test(kind)
-    const sourceYear = get('releaseYear')
-    const originalYear = get('originalReleaseYear').trim()
-    const originalCleared = ownRow && get(originalClearedField) === '1'
-    const songLink = get('songLink')
+    const year = get(yearIndex)
+    const sourceYear = exportify ? albumReleaseYear(year) : year
+    const originalYear = exportify ? '' : get(columns.indexOf('originalReleaseYear')).trim()
+    const originalCleared = ownRow && get(columns.indexOf(originalClearedField)) === '1'
+    const reference = get(linkIndex)
+    const trackId = exportify ? /^spotify:track:([a-zA-Z0-9]{22})$/.exec(reference.trim())?.[1] : undefined
+    const songLink = trackId ? `https://open.spotify.com/track/${trackId}` : reference
     const card = {
       ...newCard(),
-      title: get('title'),
-      artist: get('artist'),
+      title: get(titleIndex),
+      artist: get(artistIndex),
       releaseYear: originalCleared ? '' : originalYear || sourceYear,
       songLink: spotifyCsvLink(songLink)?.url ?? songLink,
     }
@@ -113,7 +145,7 @@ export function readCsv(input: string): CsvRow[] {
     return {
       record,
       include: !problem && !review.missing.length && !review.invalidYear,
-      checkYear: !ownRow && !originalYear && Boolean(sourceYear.trim()),
+      checkYear: !ownRow && !originalYear && sourceYear.trim() ? yearHint : undefined,
       problem,
       sourceYear,
       originalReleaseYear: originalYear,
