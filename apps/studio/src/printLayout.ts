@@ -28,11 +28,12 @@ export function printLayout(settings: PrintSettings) {
   if (columns < 1 || rows < 1) return
 
   const separateSheets = settings.mode === 'separateSheets'
-  const left = separateSheets ? (paperWidthMm - columns * width - (columns - 1) * gapMm) / 2 : marginMm
-  const top = separateSheets ? (paperHeightMm - rows * height - (rows - 1) * gapMm) / 2 : marginMm
+  const centerGrid = separateSheets || settings.mode === 'manualDuplex'
+  const left = centerGrid ? (paperWidthMm - columns * width - (columns - 1) * gapMm) / 2 : marginMm
+  const top = centerGrid ? (paperHeightMm - rows * height - (rows - 1) * gapMm) / 2 : marginMm
   const mirrorHorizontal = (paperWidthMm <= paperHeightMm) === (settings.binding === 'longEdge')
   return {
-    rows, columns, perSheet: rows * columns,
+    rows, columns, perSheet: rows * columns, gridTop: top,
     position(slot: number, back = false) {
       const x = left + inset + slot % columns * (width + gapMm)
       const y = top + inset + Math.floor(slot / columns) * (height + gapMm)

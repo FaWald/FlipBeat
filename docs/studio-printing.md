@@ -9,6 +9,12 @@
 
 Artwork uses the selected colors, layout, font and optional logo. It is rasterized locally at 300 DPI; the QR stays vector. Studio blocks incomplete selections, impossible grids, unreadable or undersized codes and answers that do not fit. Exports are limited to 1,000 cards at a time, with a lower limit for large cards to keep browser memory bounded. Settings live in the edition and round-trip through `.flipbeat` backups. Calibration instructions appear in Print review and on the PDF wherever they fit without covering the alignment geometry.
 
+## Manual duplex
+
+1. Choose **Manual duplex** in **Print mode** and select the binding edge. The grid is centered on both sides, and the answer slots mirror the scannable slots around that edge.
+2. Download the **calibration sheet** and print page 1 single-sided at **100% / actual size**, with fit-to-page and automatic rotation turned off. Before printing, mark which side of the sheet faces up in the tray and which edge feeds first. Reinsert that sheet for page 2 and hold it to the light to compare the matching A/B marks, outlines and crosshairs. Try a different reinsertion orientation if needed; the orientation depends on your printer. Measure an outline and check that all marks are inside the printable area.
+3. Extract `fronts.pdf` and `backs.pdf` from the ZIP. Print `fronts.pdf` first. Arrange and reinsert the stack using your printer's tested feed orientation and order, so each page from `backs.pdf` prints on the sheet with the matching number. Both PDFs use the same sheet numbering and order. Scan and flip a sample card before cutting the whole edition.
+
 ## Separate sheets
 
 For a single-sided printer, choose **Separate sheets** in **Print mode**. Print the two calibration pages on separate sheets at **100% / actual size**, with duplex and fit-to-page turned off. Measure one outline and compare the matching A/B marks with the two sheets oriented the same way. The full grid is centered on both sheets; each scannable face and its answer use the same position, including on an incomplete last pair.

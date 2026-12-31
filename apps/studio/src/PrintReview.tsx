@@ -26,8 +26,10 @@ export function PrintReview({ edition, save, close, edit }: {
   const settings = edition.printSettings ?? defaultPrintSettings
   const { paperWidthMm, paperHeightMm, cardWidthMm, cardHeightMm } = settings
   const separateSheets = settings.mode === 'separateSheets'
-  const calibrationInstructions = separateSheets ? t.separateSheetsCalibration
-    : `${t.calibrationInstructions} ${settings.binding === 'longEdge' ? t.longEdge : t.shortEdge}.`
+  const manualDuplex = settings.mode === 'manualDuplex'
+  const bindingEdge = settings.binding === 'longEdge' ? t.longEdge : t.shortEdge
+  const duplexCalibration = manualDuplex ? t.manualDuplexCalibration : t.calibrationInstructions
+  const calibrationInstructions = separateSheets ? t.separateSheetsCalibration : `${duplexCalibration} ${bindingEdge}.`
   const layout = printLayout(settings)
   const unreadable = new Set(selected.flatMap(({ card }) => {
     const payload = printCardCode(card, targets)
@@ -48,7 +50,8 @@ export function PrintReview({ edition, save, close, edit }: {
       const { exportPrintPdf, PrintError } = await import('./printPdf')
       try {
         const blob = await exportPrintPdf(edition, settings, calibration ? calibrationInstructions : undefined)
-        downloadFile(calibration ? 'flipbeat-calibration.pdf' : `flipbeat-cards.${settings.output === 'individual' ? 'zip' : 'pdf'}`, blob)
+        const cardsFilename = manualDuplex ? 'flipbeat-manual-duplex.zip' : `flipbeat-cards.${settings.output === 'individual' ? 'zip' : 'pdf'}`
+        downloadFile(calibration ? 'flipbeat-calibration.pdf' : cardsFilename, blob)
       } catch (error) {
         if (!(error instanceof PrintError)) throw error
         const message = { layout: t.printImpossible, selection: t.printBlocked, limit: t.printLimit, qr: t.printQrError, artwork: t.printArtworkError }
@@ -98,10 +101,16 @@ export function PrintReview({ edition, save, close, edit }: {
         {failure && <p role="alert" className="issues">{failure}</p>}
         {busy && <p role="status">{t.printWorking}</p>}
         <div className="item-actions">
-          <button className="primary" onClick={() => void exportPdf()} disabled={busy || !canExport}>{t.downloadPdf}</button>
+          <button className="primary" onClick={() => void exportPdf()} disabled={busy || !canExport}>
+            {manualDuplex ? t.downloadManualDuplex : t.downloadPdf}
+          </button>
           <button onClick={() => void exportPdf(true)} disabled={busy || !layout}>{t.downloadCalibration}</button>
         </div>
-        <p>{calibrationInstructions}{separateSheets && ` ${t.separateSheetsInstructions}`}</p>
+        <p>
+          {calibrationInstructions}
+          {separateSheets && ` ${t.separateSheetsInstructions}`}
+          {manualDuplex && ` ${t.manualDuplexInstructions}`}
+        </p>
         <ul className="print-cards">
           {cards.map(({ card, included, missingTargets, needsConfirmation }) => {
             const title = card.title.trim() || t.untitled
